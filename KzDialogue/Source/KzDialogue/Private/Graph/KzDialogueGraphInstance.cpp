@@ -363,7 +363,15 @@ void UKzDialogueGraphInstance::PerformSkip()
 	{
 		const bool bWasWaitingForSequence = bWaitingForSequence;
 		bWaitingForSequence = false;
-		StopSequence();
+		// The sequence over the shown one goes, the shown one staying under it.
+		if (OverPlayer)
+		{
+			StopOverSequence();
+		}
+		else
+		{
+			StopSequence();
+		}
 
 		if (Step == EStep::Waiting && bWasWaitingForSequence)
 		{
@@ -853,6 +861,7 @@ void UKzDialogueGraphInstance::EndWalk(FName Exit)
 	ExitName = Exit;
 	bSkipping = false;
 	WithdrawOptions();
+	StopOverSequence();
 	// The sequence playing fades out before the dialogue closes.
 	if (FadeOutSequence())
 	{
@@ -984,6 +993,7 @@ void UKzDialogueGraphInstance::Finish(bool bInterrupted)
 	bFadingOutSequence = false;
 	bEndAfterFade = false;
 	bWaitingForSequence = false;
+	StopOverSequence();
 	StopSequence();
 	RestoreScreen();
 
@@ -1017,12 +1027,28 @@ bool UKzDialogueGraphInstance::EnterSequence(const FKzDialogueGraphNode_Sequence
 		// A Skip lands on a sequence the conversation waits for.
 		bSkipping = false;
 	}
-	if (FadeOutSequence())
+	if (Sequence.bOverShown)
 	{
-		return true;
+		PlayOverSequence(Sequence);
 	}
-	PlaySequence(Sequence);
-	if (bWait && SequencePlayer)
+	else
+	{
+		StopOverSequence();
+
+		// A Resume of the sequence shown, still playing, lets it go on: a Go To back to a loop neither restarts it nor fades it in again.
+		const bool bGoesOn = Sequence.Start == EKzDialogueSequenceStart::Resume && SequencePlayer && SequencePlayer->IsPlaying() && SequencePlayer->GetSequence() == Sequence.Sequence.Get();
+		if (!bGoesOn)
+		{
+			if (FadeOutSequence())
+			{
+				return true;
+			}
+			PlaySequence(Sequence);
+		}
+	}
+
+	const ULevelSequencePlayer* Waited = Sequence.bOverShown ? OverPlayer.Get() : SequencePlayer.Get();
+	if (bWait && Waited)
 	{
 		bWaitingForSequence = true;
 		Step = EStep::Waiting;
@@ -1031,41 +1057,52 @@ bool UKzDialogueGraphInstance::EnterSequence(const FKzDialogueGraphNode_Sequence
 	return false;
 }
 
+ULevelSequencePlayer* UKzDialogueGraphInstance::CreateSequencePlayer(const FKzDialogueGraphNode_Sequence& Sequence, ALevelSequenceActor*& OutActor) const
+{
+	UWorld* World = GetWorld();
+	FMovieSceneSequencePlaybackSettings Settings;
+	Settings.LoopCount.Value = Sequence.Mode == EKzDialogueSequenceMode::Background && Sequence.bLoop ? -1 : 0;
+	// One that ends holds its last frame until the walk replaces or stops it.
+	Settings.bPauseAtEnd = true;
+
+	ULevelSequencePlayer* Created = Sequence.Sequence && World ? ULevelSequencePlayer::CreateLevelSequencePlayer(World, Sequence.Sequence, Settings, OutActor) : nullptr;
+	if (!Created)
+	{
+		UE_LOG(LogKzDialogue, Warning, TEXT("Dialogue graph '%s': a Sequence node has no sequence to play; going on past it."), *Graph->GetName());
+		return nullptr;
+	}
+
+	if (!Sequence.EndMarker.IsEmpty())
+	{
+		const int32 StartFrame = Created->GetStartTime().Time.FrameNumber.Value;
+		const FFrameTime End = FMovieSceneSequencePlaybackParams(Sequence.EndMarker, EUpdatePositionMethod::Jump).GetPlaybackPosition(Created);
+		Created->SetFrameRange(StartFrame, FMath::Max(End.FrameNumber.Value - StartFrame, 1));
+	}
+	const FFrameTime* LeftAt = SequenceTimes.Find(FObjectKey(Sequence.Sequence.Get()));
+	if (Sequence.Start == EKzDialogueSequenceStart::Marker)
+	{
+		Created->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(Sequence.StartMarker, EUpdatePositionMethod::Jump));
+	}
+	else if (Sequence.Start == EKzDialogueSequenceStart::Resume && LeftAt)
+	{
+		Created->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(*LeftAt, EUpdatePositionMethod::Jump));
+	}
+	return Created;
+}
+
 void UKzDialogueGraphInstance::PlaySequence(const FKzDialogueGraphNode_Sequence& Sequence)
 {
 	StopSequence();
 	UWorld* World = GetWorld();
 	const bool bLoop = Sequence.Mode == EKzDialogueSequenceMode::Background && Sequence.bLoop;
 
-	FMovieSceneSequencePlaybackSettings Settings;
-	Settings.LoopCount.Value = bLoop ? -1 : 0;
-	// One that ends holds its last frame until the walk replaces or stops it.
-	Settings.bPauseAtEnd = true;
-
 	ALevelSequenceActor* Actor = nullptr;
-	SequencePlayer = Sequence.Sequence && World ? ULevelSequencePlayer::CreateLevelSequencePlayer(World, Sequence.Sequence, Settings, Actor) : nullptr;
+	SequencePlayer = CreateSequencePlayer(Sequence, Actor);
 	SequenceActor = Actor;
 	if (!SequencePlayer)
 	{
-		UE_LOG(LogKzDialogue, Warning, TEXT("Dialogue graph '%s': a Sequence node has no sequence to play; going on past it."), *Graph->GetName());
 		RestoreScreen();
 		return;
-	}
-
-	if (!Sequence.EndMarker.IsEmpty())
-	{
-		const int32 StartFrame = SequencePlayer->GetStartTime().Time.FrameNumber.Value;
-		const FFrameTime End = FMovieSceneSequencePlaybackParams(Sequence.EndMarker, EUpdatePositionMethod::Jump).GetPlaybackPosition(SequencePlayer);
-		SequencePlayer->SetFrameRange(StartFrame, FMath::Max(End.FrameNumber.Value - StartFrame, 1));
-	}
-	const FFrameTime* LeftAt = SequenceTimes.Find(FObjectKey(Sequence.Sequence.Get()));
-	if (Sequence.Start == EKzDialogueSequenceStart::Marker)
-	{
-		SequencePlayer->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(Sequence.StartMarker, EUpdatePositionMethod::Jump));
-	}
-	else if (Sequence.Start == EKzDialogueSequenceStart::Resume && LeftAt)
-	{
-		SequencePlayer->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(*LeftAt, EUpdatePositionMethod::Jump));
 	}
 
 	SequencePlayer->OnFinished.AddDynamic(this, &UKzDialogueGraphInstance::HandleSequenceFinished);
@@ -1095,28 +1132,51 @@ void UKzDialogueGraphInstance::PlaySequence(const FKzDialogueGraphNode_Sequence&
 	}
 }
 
+void UKzDialogueGraphInstance::PlayOverSequence(const FKzDialogueGraphNode_Sequence& Sequence)
+{
+	StopOverSequence();
+	ALevelSequenceActor* Actor = nullptr;
+	OverPlayer = CreateSequencePlayer(Sequence, Actor);
+	OverActor = Actor;
+	if (OverPlayer)
+	{
+		OverPlayer->OnFinished.AddDynamic(this, &UKzDialogueGraphInstance::HandleOverSequenceFinished);
+		OverPlayer->Play();
+	}
+}
+
 void UKzDialogueGraphInstance::StopSequence()
 {
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(SequenceTimer);
 	}
-	if (SequencePlayer)
-	{
-		if (const UMovieSceneSequence* Played = SequencePlayer->GetSequence())
-		{
-			SequenceTimes.Add(FObjectKey(Played), SequencePlayer->GetCurrentTime().Time);
-		}
-		SequencePlayer->OnFinished.RemoveAll(this);
-		SequencePlayer->Stop();
-	}
-	if (SequenceActor)
-	{
-		SequenceActor->Destroy();
-	}
-	SequencePlayer = nullptr;
-	SequenceActor = nullptr;
+	StopSequencePlayer(SequencePlayer, SequenceActor);
 	SequenceFadeOut = 0.0f;
+}
+
+void UKzDialogueGraphInstance::StopOverSequence()
+{
+	StopSequencePlayer(OverPlayer, OverActor);
+}
+
+void UKzDialogueGraphInstance::StopSequencePlayer(TObjectPtr<ULevelSequencePlayer>& InPlayer, TObjectPtr<ALevelSequenceActor>& InActor)
+{
+	if (InPlayer)
+	{
+		if (const UMovieSceneSequence* Played = InPlayer->GetSequence())
+		{
+			SequenceTimes.Add(FObjectKey(Played), InPlayer->GetCurrentTime().Time);
+		}
+		InPlayer->OnFinished.RemoveAll(this);
+		InPlayer->Stop();
+	}
+	if (InActor)
+	{
+		InActor->Destroy();
+	}
+	InPlayer = nullptr;
+	InActor = nullptr;
 }
 
 bool UKzDialogueGraphInstance::FadeOutSequence()
@@ -1179,13 +1239,38 @@ void UKzDialogueGraphInstance::HandleSequenceFinished()
 		{
 			StopSequence();
 		}
-		if (bWaitingForSequence)
+		// With a sequence over it, the walk waits for that one.
+		if (bWaitingForSequence && !OverPlayer)
 		{
 			bWaitingForSequence = false;
 			Leave(DefaultOutput);
 			Proceed();
 		}
 		RestoreScreen();
+	}));
+}
+
+void UKzDialogueGraphInstance::HandleOverSequenceFinished()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Finished = TWeakObjectPtr<ULevelSequencePlayer>(OverPlayer.Get())]()
+	{
+		if (!OverPlayer || OverPlayer != Finished.Get())
+		{
+			return;
+		}
+		StopOverSequence();
+		if (bWaitingForSequence)
+		{
+			bWaitingForSequence = false;
+			Leave(DefaultOutput);
+			Proceed();
+		}
 	}));
 }
 

@@ -378,8 +378,19 @@ private:
 
 	void PlaySequence(const FKzDialogueGraphNode_Sequence& Sequence);
 
+	/** Plays an Over Shown sequence, replacing the one over the shown sequence, if any. */
+	void PlayOverSequence(const FKzDialogueGraphNode_Sequence& Sequence);
+
+	/** A player for the Sequence node's sequence, at its start, not playing yet; null when it has no sequence. */
+	ULevelSequencePlayer* CreateSequencePlayer(const FKzDialogueGraphNode_Sequence& Sequence, ALevelSequenceActor*& OutActor) const;
+
 	/** Stops the sequence playing, keeping where it was for a Resume. */
 	void StopSequence();
+
+	void StopOverSequence();
+
+	/** Stops a player, keeping where it was for a Resume, and destroys its actor. */
+	void StopSequencePlayer(TObjectPtr<ULevelSequencePlayer>& InPlayer, TObjectPtr<ALevelSequenceActor>& InActor);
 
 	/** Starts the Fade Out of the sequence playing, before the walk replaces or stops it; false when it has none to wait for. */
 	bool FadeOutSequence();
@@ -390,6 +401,10 @@ private:
 	/** The sequence playing ended: the walk goes on if it waited for it. */
 	UFUNCTION()
 	void HandleSequenceFinished();
+
+	/** The sequence over the shown one ended: it stops, and the walk goes on if it waited for it. */
+	UFUNCTION()
+	void HandleOverSequenceFinished();
 
 	/** Fades the picture to black (To 1) or back (To 0), from where it is or from black. */
 	void FadeScreen(float To, float Seconds, bool bFromBlack = false);
@@ -477,13 +492,20 @@ private:
 	UPROPERTY()
 	TObjectPtr<ALevelSequenceActor> SequenceActor;
 
+	/** The Over Shown sequence playing over the shown one. */
+	UPROPERTY()
+	TObjectPtr<ULevelSequencePlayer> OverPlayer;
+
+	UPROPERTY()
+	TObjectPtr<ALevelSequenceActor> OverActor;
+
 	/** The Fade Out of the sequence playing. */
 	float SequenceFadeOut = 0.0f;
 
 	/** Its Fade Out before its end, then the fade the walk waits for. */
 	FTimerHandle SequenceTimer;
 
-	/** The walk waits for the sequence playing to end. */
+	/** The walk waits for the sequence playing to end: the one over the shown one when there is one. */
 	bool bWaitingForSequence = false;
 
 	/** The walk waits for the sequence playing to fade out, to play the Sequence node at Node, or to end when bEndAfterFade. */

@@ -295,12 +295,12 @@ FText FKzDialogueGraphNode_Sequence::GetSubtitle() const
 	{
 		return FText::GetEmpty();
 	}
-	const FText Name = FText::FromString(Sequence->GetName());
-	if (Mode == EKzDialogueSequenceMode::Wait)
+	FText Text = FText::FromString(Sequence->GetName());
+	if (Mode == EKzDialogueSequenceMode::Background)
 	{
-		return Name;
+		Text = FText::Format(bLoop ? LOCTEXT("SequenceLoop", "{0}, looping behind") : LOCTEXT("SequenceBehind", "{0}, behind"), Text);
 	}
-	return FText::Format(bLoop ? LOCTEXT("SequenceLoop", "{0}, looping behind") : LOCTEXT("SequenceBehind", "{0}, behind"), Name);
+	return bOverShown ? FText::Format(LOCTEXT("SequenceOver", "{0}, over the shown one"), Text) : Text;
 }
 
 FLinearColor FKzDialogueGraphNode_Sequence::GetColor() const
@@ -336,6 +336,11 @@ void FKzDialogueGraphNode_Sequence::Validate(TArray<FKzValidationIssue>& OutIssu
 	if (!EndMarker.IsEmpty())
 	{
 		CheckMarker(EndMarker);
+	}
+
+	if (bOverShown && MovieScene->GetCameraCutTrack())
+	{
+		OutIssues.Add(FKzValidationIssue(EKzValidationSeverity::Warning, FText::Format(LOCTEXT("OverShownCamera", "{0} plays over the shown sequence but has its own Camera Cuts: the two fight over the camera."), FText::FromString(Sequence->GetName())), NAME_None));
 	}
 }
 

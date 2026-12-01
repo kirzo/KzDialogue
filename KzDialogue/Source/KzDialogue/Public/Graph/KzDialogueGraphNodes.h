@@ -331,7 +331,8 @@ enum class EKzDialogueSequenceStart : uint8
 /**
  * Plays a level sequence, such as a cinematic, with the bindings it has in its level. A play shows one sequence at a time:
  * the next Sequence node replaces it, the end of the play stops it, and one that ends holds its last frame until then.
- * A Skip stops it and lands on the next sequence the play waits for.
+ * One Over Shown sequence can play over it. A Resume of the sequence shown while it still plays lets it go on.
+ * A Skip stops the sequence over the shown one, or else the shown one, and lands on the next sequence the play waits for.
  */
 USTRUCT(meta = (DisplayName = "Sequence", Category = "Flow", Shortcut = "S", Keywords = "cinematic cutscene sequencer camera"))
 struct KZDIALOGUE_API FKzDialogueGraphNode_Sequence : public FKzDialogueGraphStep
@@ -343,6 +344,13 @@ struct KZDIALOGUE_API FKzDialogueGraphNode_Sequence : public FKzDialogueGraphSte
 
 	UPROPERTY(EditAnywhere, Category = "Sequence")
 	EKzDialogueSequenceMode Mode = EKzDialogueSequenceMode::Wait;
+
+	/**
+	 * Plays over the sequence shown, which goes on under it, instead of replacing it: for a sequence without a camera that times
+	 * lines or animations, such as a topic over a loop. It stops when it ends, or when another Sequence node plays.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Sequence")
+	bool bOverShown = false;
 
 	/** Plays again from its beginning each time it ends. */
 	UPROPERTY(EditAnywhere, Category = "Sequence", meta = (EditCondition = "Mode == EKzDialogueSequenceMode::Background", EditConditionHides))
@@ -359,11 +367,11 @@ struct KZDIALOGUE_API FKzDialogueGraphNode_Sequence : public FKzDialogueGraphSte
 	FString EndMarker;
 
 	/** Seconds the picture takes to come in from black when the sequence starts. Zero cuts in, unless the picture is black from a fade out: then it comes back over that fade's time. */
-	UPROPERTY(EditAnywhere, Category = "Sequence|Fade", meta = (ClampMin = "0", Units = "Seconds"))
+	UPROPERTY(EditAnywhere, Category = "Sequence|Fade", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "!bOverShown", EditConditionHides))
 	float FadeIn = 0.0f;
 
 	/** Seconds the picture takes to go to black at the end of the sequence, or before the play replaces or stops it. Zero cuts out. */
-	UPROPERTY(EditAnywhere, Category = "Sequence|Fade", meta = (ClampMin = "0", Units = "Seconds"))
+	UPROPERTY(EditAnywhere, Category = "Sequence|Fade", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "!bOverShown", EditConditionHides))
 	float FadeOut = 0.0f;
 
 #if WITH_EDITOR
