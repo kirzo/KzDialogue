@@ -3,6 +3,10 @@
 #include "Graph/KzDialogueGraph.h"
 #include "Graph/KzDialogueGraphNodes.h"
 #include "KzDialogueAsset.h"
+#include "Sequencer/MovieSceneKzDialogueTrack.h"
+#include "Settings/KzDialogueSettings.h"
+#include "LevelSequence.h"
+#include "MovieScene.h"
 
 #define LOCTEXT_NAMESPACE "KzDialogueGraph"
 
@@ -109,12 +113,27 @@ void UKzDialogueGraph::ValidateGraph(const FKzGraphData& InData, TArray<FKzValid
 		}
 	}
 
+	const FGameplayTag DefaultChannel = UKzDialogueSettings::Get()->DefaultChannel;
+	const FGameplayTag PlayChannel = Channel.IsValid() ? Channel : (DefaultChannel.IsValid() ? DefaultChannel : FGameplayTag(Kz::Tags::Dialogue::MainChannel));
 	for (int32 Node = 0; Node < InData.NumNodes(); ++Node)
 	{
 		const FKzDialogueGraphNode_SubGraph* Sub = InData.GetNode<FKzDialogueGraphNode_SubGraph>(Node);
 		if (Sub && Sub->Graph == this)
 		{
 			FKzValidationIssue& Issue = OutIssues.Add_GetRef(FKzValidationIssue(EKzValidationSeverity::Error, LOCTEXT("SubGraphSelf", "A Sub Graph plays this same graph; use Go To to go back to one of its entries."), NAME_None));
+			Issue.ContextId = InData.GetNodeGuid(Node);
+		}
+
+		const FKzDialogueGraphNode_Sequence* Shown = InData.GetNode<FKzDialogueGraphNode_Sequence>(Node);
+		const UMovieScene* MovieScene = Shown && Shown->Sequence ? Shown->Sequence->GetMovieScene() : nullptr;
+		const bool bOnPlayChannel = MovieScene && MovieScene->GetTracks().ContainsByPredicate([&PlayChannel](const UMovieSceneTrack* Track)
+		{
+			const UMovieSceneKzDialogueTrack* Dialogue = Cast<UMovieSceneKzDialogueTrack>(Track);
+			return Dialogue && Dialogue->Channel == PlayChannel;
+		});
+		if (bOnPlayChannel)
+		{
+			FKzValidationIssue& Issue = OutIssues.Add_GetRef(FKzValidationIssue(EKzValidationSeverity::Warning, FText::Format(LOCTEXT("SequenceOnPlayChannel", "{0} has a Dialogue track on {1}, the channel this graph plays on: its lines and the graph's fight over the channel."), FText::FromString(Shown->Sequence->GetName()), FText::FromName(PlayChannel.GetTagName())), NAME_None));
 			Issue.ContextId = InData.GetNodeGuid(Node);
 		}
 	}

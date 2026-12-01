@@ -1227,7 +1227,8 @@ void UKzDialogueGraphInstance::StopSequencePlayer(TObjectPtr<ULevelSequencePlaye
 	}
 	if (InActor)
 	{
-		InActor->Destroy();
+		// Stop waits out an update in progress, Destroy would tear the sequence down inside it: the actor goes next tick.
+		InActor->GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(InActor.Get(), [Actor = InActor.Get()]() { Actor->Destroy(); }));
 	}
 	InPlayer = nullptr;
 	InActor = nullptr;
