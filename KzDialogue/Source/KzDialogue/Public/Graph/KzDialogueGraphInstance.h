@@ -373,6 +373,9 @@ private:
 	/** Skips once the picture is black. */
 	void PerformSkip();
 
+	/** At a Dialogue Asset node, readies the next of its lines; false when none is left. A Skip lets them go by, counted as seen. */
+	bool NextAssetLine();
+
 	/** Plays the Sequence node at Node once the sequence playing fades out; true when the walk waits, for that fade or for the new sequence to end. */
 	bool EnterSequence(const FKzDialogueGraphNode_Sequence& Sequence);
 
@@ -457,6 +460,9 @@ private:
 	FGuid QueuedRequestId;
 	FTimerHandle StepTimer;
 	int32 Node = INDEX_NONE;
+
+	/** At a Dialogue Asset node, the index of the last of its lines readied. */
+	int32 AssetLine = INDEX_NONE;
 	EStep Step = EStep::Passed;
 
 	/** Set by Resume at a Choice or a Wait: the next walk takes the node up again with this time left, instead of leaving it. */

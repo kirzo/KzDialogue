@@ -56,7 +56,7 @@ public:
 	virtual void GetDefaultNodes(TArray<const UScriptStruct*>& OutNodes) const override;
 	virtual void ValidateGraph(const FKzGraphData& InData, TArray<FKzValidationIssue>& OutIssues) const override;
 
-	/** Another dialogue graph dropped on this one makes a Sub Graph of it. */
+	/** Another dialogue graph dropped on this one makes a Sub Graph of it; a dialogue asset, a Dialogue Asset node. */
 	virtual bool MakeNodeForAsset(UObject& Asset, TInstancedStruct<FKzGraphNode>& OutNode) const override;
 
 	/** Its lines asset, and those its nodes pick lines from: lines are written from the graph. */

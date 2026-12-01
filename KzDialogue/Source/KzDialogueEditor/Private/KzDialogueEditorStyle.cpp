@@ -66,13 +66,14 @@ FKzDialogueEditorStyle::FKzDialogueEditorStyle()
 
 	Set("Kz.Dialogue.Node.Sequence",new FSlateVectorImageBrush(EngineAssetIcons / TEXT("LevelSequenceActor_16.svg"), IconSize));
 
-	// Dialogue graph nodes, next to their titles; Random takes the Chance dice and Sub Graph the graph asset's icon
+	// Dialogue graph nodes, next to their titles; Random takes the Chance dice, and Sub Graph and Dialogue Asset the icon of the asset they play
 	for (const TCHAR* const Node : { TEXT("Entry"), TEXT("Line"), TEXT("Choice"), TEXT("Branch"), TEXT("Event"), TEXT("Action"), TEXT("Wait"), TEXT("Exit") })
 	{
 		Set(*FString::Printf(TEXT("Kz.Dialogue.Node.%s"), Node), new FSlateVectorImageBrush(Icon(*(FString(TEXT("Node")) + Node)), IconSize));
 	}
 	Set("Kz.Dialogue.Node.Random", new FSlateVectorImageBrush(Icon(TEXT("ConditionChance")), IconSize));
 	Set("Kz.Dialogue.Node.SubGraph", new FSlateVectorImageBrush(Icon(TEXT("DialogueGraph")), IconSize));
+	Set("Kz.Dialogue.Node.Asset", new FSlateVectorImageBrush(Icon(TEXT("DialogueAsset")), IconSize));
 
 	Set("Kz.Dialogue.Icon", new FSlateVectorImageBrush(Icon(TEXT("DialogueAsset")), IconSize));
 	Set("Kz.Dialogue.SpeakerIcon", new FSlateVectorImageBrush(Icon(TEXT("SpeakerAsset")), IconSize));

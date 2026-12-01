@@ -117,6 +117,45 @@ void FKzDialogueGraphNode_Line::Validate(TArray<FKzValidationIssue>& OutIssues) 
 	ValidateRef(Line, LOCTEXT("TheLine", "The node"), OutIssues);
 }
 
+FText FKzDialogueGraphNode_Asset::GetSubtitle() const
+{
+	return Asset ? FText::Format(LOCTEXT("AssetLines", "{0}, {1} {1}|plural(one=line,other=lines)"), FText::FromString(Asset->GetName()), Asset->Lines.Num()) : FText::GetEmpty();
+}
+
+FLinearColor FKzDialogueGraphNode_Asset::GetColor() const
+{
+	return LineColor();
+}
+
+FSlateIcon FKzDialogueGraphNode_Asset::GetIcon() const
+{
+	return NodeIcon(TEXT("Asset"));
+}
+
+void FKzDialogueGraphNode_Asset::GetSearchTexts(TArray<FText>& OutTexts) const
+{
+	if (Asset)
+	{
+		OutTexts.Add(FText::FromString(Asset->GetName()));
+		for (const FKzDialogueLine& Each : Asset->Lines)
+		{
+			OutTexts.Add(Each.Text);
+		}
+	}
+}
+
+void FKzDialogueGraphNode_Asset::Validate(TArray<FKzValidationIssue>& OutIssues) const
+{
+	if (!Asset)
+	{
+		OutIssues.Add(FKzValidationIssue(EKzValidationSeverity::Error, LOCTEXT("NoAsset", "The Dialogue Asset node has no asset to play."), NAME_None));
+	}
+	else if (Asset->Lines.IsEmpty())
+	{
+		OutIssues.Add(FKzValidationIssue(EKzValidationSeverity::Warning, FText::Format(LOCTEXT("EmptyAsset", "{0} has no lines: the node goes straight on."), FText::FromString(Asset->GetName())), NAME_None));
+	}
+}
+
 void FKzDialogueGraphNode_Choice::GetOutputPins(const UKzGraph& Graph, TArray<FKzGraphPinDesc>& OutPins) const
 {
 	for (int32 Index = 0; Index < Options.Num(); ++Index)

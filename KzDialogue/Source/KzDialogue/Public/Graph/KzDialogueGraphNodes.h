@@ -9,6 +9,7 @@
 #include "KzGraphNode.h"
 #include "KzDialogueGraphNodes.generated.h"
 
+class UKzDialogueAsset;
 class UKzDialogueGraph;
 class ULevelSequence;
 
@@ -98,6 +99,27 @@ struct KZDIALOGUE_API FKzDialogueGraphNode_Line : public FKzDialogueGraphStep
 	FKzDialogueLineRef Line;
 
 #if WITH_EDITOR
+	virtual FLinearColor GetColor() const override;
+	virtual FSlateIcon GetIcon() const override;
+	virtual void GetSearchTexts(TArray<FText>& OutTexts) const override;
+	virtual void Validate(TArray<FKzValidationIssue>& OutIssues) const override;
+#endif
+};
+
+/**
+ * Presents every line of a dialogue asset in order, each with its own timing, as Line nodes one after another would, and goes on
+ * after the last. A Skip lets the lines left go by unshown, counted as seen.
+ */
+USTRUCT(meta = (DisplayName = "Dialogue Asset", Category = "Dialogue", Shortcut = "D", Keywords = "lines all conversation say"))
+struct KZDIALOGUE_API FKzDialogueGraphNode_Asset : public FKzDialogueGraphStep
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Dialogue Asset")
+	TObjectPtr<UKzDialogueAsset> Asset;
+
+#if WITH_EDITOR
+	virtual FText GetSubtitle() const override;
 	virtual FLinearColor GetColor() const override;
 	virtual FSlateIcon GetIcon() const override;
 	virtual void GetSearchTexts(TArray<FText>& OutTexts) const override;

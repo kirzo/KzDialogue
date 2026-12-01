@@ -164,6 +164,11 @@ bool UKzDialogueGraphInstance::Resume(const FKzDialogueGraphState& State)
 	{
 		ResumedTimeLeft = FMath::Max(State.TimeLeft, 0.0f);
 	}
+	// A Dialogue Asset node goes on after the line it showed.
+	if (const FKzDialogueGraphNode_Asset* AssetNode = Graph->GetData().GetNode<FKzDialogueGraphNode_Asset>(Node); AssetNode && AssetNode->Asset)
+	{
+		AssetLine = AssetNode->Asset->Lines.IndexOfByPredicate([&State](const FKzDialogueLine& Line) { return Line.LineId == State.ShownLine.LineId; });
+	}
 	return PlayOnChannel(false);
 }
 
@@ -191,7 +196,7 @@ FKzDialogueGraphState UKzDialogueGraphInstance::GetState() const
 	const float TimeLeft = FMath::Max(ResumedTimeLeft >= 0.0f ? ResumedTimeLeft : TimerLeft, 0.0f);
 
 	const FKzGraphData& Data = Graph->GetData();
-	if (Data.GetNode<FKzDialogueGraphNode_Line>(Node))
+	if (Data.GetNode<FKzDialogueGraphNode_Line>(Node) || Data.GetNode<FKzDialogueGraphNode_Asset>(Node))
 	{
 		State.Step = EKzDialogueGraphStateStep::Line;
 		State.ShownLine = MakeLineRef(Step == EStep::Ready ? PendingLine : Current);
@@ -387,6 +392,8 @@ void UKzDialogueGraphInstance::PerformSkip()
 			// A line already found but not shown yet goes by too.
 			if (UKzDialogueMemorySubsystem* Memory = GetMemory()) { Memory->RecordLinePresented(PendingLine); }
 			Step = EStep::Passed;
+			// The lines left of a Dialogue Asset node go by too.
+			NextAssetLine();
 			Leave(DefaultOutput);
 		}
 		else if (Player && bPlaying)
@@ -489,11 +496,36 @@ bool UKzDialogueGraphInstance::HasLine()
 	{
 		TakeUpResumedNode();
 	}
-	else if (Step == EStep::Passed)
+	else if (Step == EStep::Passed && !NextAssetLine())
 	{
 		Leave(DefaultOutput);
 	}
 	return Step == EStep::Ready;
+}
+
+bool UKzDialogueGraphInstance::NextAssetLine()
+{
+	const FKzDialogueGraphNode_Asset* AssetNode = Graph ? Graph->GetData().GetNode<FKzDialogueGraphNode_Asset>(Node) : nullptr;
+	const UKzDialogueAsset* Asset = AssetNode ? AssetNode->Asset.Get() : nullptr;
+	if (!Asset)
+	{
+		return false;
+	}
+
+	while (++AssetLine < Asset->Lines.Num())
+	{
+		if (!Asset->TryGetLineById(Asset->Lines[AssetLine].LineId, PendingLine))
+		{
+			continue;
+		}
+		if (!bSkipping)
+		{
+			Step = EStep::Ready;
+			return true;
+		}
+		if (UKzDialogueMemorySubsystem* Memory = GetMemory()) { Memory->RecordLinePresented(PendingLine); }
+	}
+	return false;
 }
 
 FKzDialogueLine UKzDialogueGraphInstance::TakeLine()
@@ -523,14 +555,27 @@ FKzDialogueLine UKzDialogueGraphInstance::PeekLine() const
 		return FKzDialogueLine();
 	}
 
-	// Only what is known without running anything: the next node is a plain line, with nothing to check on the way.
+	// Only what is known without running anything: the next line of a Dialogue Asset node, or a next node that is a plain line or
+	// a Dialogue Asset node, with nothing to check on the way.
 	const FKzGraphData& Data = Graph->GetData();
+	const FKzDialogueGraphNode_Asset* Here = Data.GetNode<FKzDialogueGraphNode_Asset>(Node);
+	if (Here && Here->Asset && Here->Asset->Lines.IsValidIndex(AssetLine + 1))
+	{
+		return Here->Asset->Lines[AssetLine + 1];
+	}
+
 	const int32 Output = Data.FindOutput(Node, DefaultOutput);
 	const TConstArrayView<FKzGraphLink> Links = Output != INDEX_NONE ? Data.GetLinks(Node, Output) : TConstArrayView<FKzGraphLink>();
 	const FKzDialogueGraphNode_Line* Next = Links.Num() > 0 ? Data.GetNode<FKzDialogueGraphNode_Line>(Links[0].Node) : nullptr;
 	const UKzDialogueAsset* Asset = Next && Next->OnlyIf.IsEmpty() ? Next->Line.Asset.Get() : nullptr;
 	const FKzDialogueLine* Line = Asset ? Asset->FindLine(Next->Line.LineId) : nullptr;
-	return Line ? *Line : FKzDialogueLine();
+	if (Line)
+	{
+		return *Line;
+	}
+
+	const FKzDialogueGraphNode_Asset* NextAsset = Links.Num() > 0 ? Data.GetNode<FKzDialogueGraphNode_Asset>(Links[0].Node) : nullptr;
+	return NextAsset && NextAsset->OnlyIf.IsEmpty() && NextAsset->Asset && !NextAsset->Asset->Lines.IsEmpty() ? NextAsset->Asset->Lines[0] : FKzDialogueLine();
 }
 
 bool UKzDialogueGraphInstance::HoldsLine()
@@ -594,6 +639,15 @@ void UKzDialogueGraphInstance::Leave(FName Output)
 			else
 			{
 				UE_LOG(LogKzDialogue, Warning, TEXT("Dialogue graph '%s': a Line node resolves to nothing; skipping it."), *Graph->GetName());
+			}
+			Target = FindTarget(Node, DefaultOutput);
+		}
+		else if (Data.GetNode<FKzDialogueGraphNode_Asset>(Node))
+		{
+			AssetLine = INDEX_NONE;
+			if (NextAssetLine())
+			{
+				return;
 			}
 			Target = FindTarget(Node, DefaultOutput);
 		}

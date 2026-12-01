@@ -39,6 +39,13 @@ void UKzDialogueGraph::GetDefaultNodes(TArray<const UScriptStruct*>& OutNodes) c
 
 bool UKzDialogueGraph::MakeNodeForAsset(UObject& Asset, TInstancedStruct<FKzGraphNode>& OutNode) const
 {
+	if (UKzDialogueAsset* Dialogue = Cast<UKzDialogueAsset>(&Asset))
+	{
+		OutNode.InitializeAs<FKzDialogueGraphNode_Asset>();
+		OutNode.GetMutable<FKzDialogueGraphNode_Asset>().Asset = Dialogue;
+		return true;
+	}
+
 	UKzDialogueGraph* Called = Cast<UKzDialogueGraph>(&Asset);
 	if (!Called || Called == this)
 	{

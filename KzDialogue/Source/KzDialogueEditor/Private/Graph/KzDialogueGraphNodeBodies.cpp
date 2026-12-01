@@ -1087,6 +1087,15 @@ namespace
 		}
 	}
 
+	void OpenDialogueAsset(const UKzEdGraphNode& Node)
+	{
+		const FKzDialogueGraphNode_Asset* AssetNode = Node.Node.GetPtr<FKzDialogueGraphNode_Asset>();
+		if (AssetNode && AssetNode->Asset && GEditor)
+		{
+			GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->OpenEditorForAsset(AssetNode->Asset);
+		}
+	}
+
 	void OpenSubGraph(const UKzEdGraphNode& Node)
 	{
 		const FKzDialogueGraphNode_SubGraph* SubGraph = Node.Node.GetPtr<FKzDialogueGraphNode_SubGraph>();
@@ -1144,6 +1153,7 @@ void KzDialogueGraphNodeBodies::Register()
 	KzGraphEditor::RegisterNodeBody(FKzDialogueGraphNode_SubGraph::StaticStruct(), FKzOnMakeGraphNodeBody::CreateStatic(&MakeSubGraphBody));
 	KzGraphEditor::RegisterNodeBody(FKzDialogueGraphStep::StaticStruct(), FKzOnMakeGraphNodeBody::CreateStatic(&MakeOnlyIfBody));
 	KzGraphEditor::RegisterNodeDoubleClick(FKzDialogueGraphNode_Line::StaticStruct(), FKzOnGraphNodeDoubleClicked::CreateStatic(&OpenLine));
+	KzGraphEditor::RegisterNodeDoubleClick(FKzDialogueGraphNode_Asset::StaticStruct(), FKzOnGraphNodeDoubleClicked::CreateStatic(&OpenDialogueAsset));
 	KzGraphEditor::RegisterNodeDoubleClick(FKzDialogueGraphNode_SubGraph::StaticStruct(), FKzOnGraphNodeDoubleClicked::CreateStatic(&OpenSubGraph));
 	KzGraphEditor::RegisterNodeDoubleClick(FKzDialogueGraphNode_Sequence::StaticStruct(), FKzOnGraphNodeDoubleClicked::CreateStatic(&OpenSequence));
 }
@@ -1158,6 +1168,7 @@ void KzDialogueGraphNodeBodies::Unregister()
 	KzGraphEditor::UnregisterNodeDoubleClick(FKzDialogueGraphNode_Sequence::StaticStruct());
 	KzGraphEditor::UnregisterNodeBody(FKzDialogueGraphStep::StaticStruct());
 	KzGraphEditor::UnregisterNodeDoubleClick(FKzDialogueGraphNode_Line::StaticStruct());
+	KzGraphEditor::UnregisterNodeDoubleClick(FKzDialogueGraphNode_Asset::StaticStruct());
 }
 
 #undef LOCTEXT_NAMESPACE
