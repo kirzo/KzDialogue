@@ -51,9 +51,17 @@ public:
 	//~ ISequencerSection
 	virtual UMovieSceneSection* GetSectionObject() override;
 	virtual FText GetSectionTitle() const override;
-	virtual float GetSectionHeight() const override { return 28.f; }
+	virtual float GetSectionHeight(const UE::Sequencer::FViewDensityInfo& ViewDensity) const override;
+	virtual void Tick(const FGeometry& AllottedGeometry, const FGeometry& ClippedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual int32 OnPaintSection(FSequencerSectionPainter& InPainter) const override;
 private:
+	/** The section's line when its audio sounds through this track: the one whose waveform shows. */
+	const FKzDialogueLine* FindVoicedLine() const;
+
 	class UMovieSceneKzDialogueSection* Section = nullptr;
 	class UMovieSceneKzDialogueTrack* Track = nullptr;
+
+	/** The line's wave, decoded again when its audio changes; null unless it is a plain wave. */
+	TSharedPtr<struct FKzWaveformPreview> Waveform;
+	FSoftObjectPath WaveformAudio;
 };

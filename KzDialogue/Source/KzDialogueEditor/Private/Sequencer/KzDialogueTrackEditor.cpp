@@ -2,6 +2,7 @@
 
 #include "Sequencer/KzDialogueTrackEditor.h"
 #include "KzDialogueEditorStyle.h"
+#include "Widgets/KzWaveformPreview.h"
 #include "Widgets/SKzDialogueLinePicker.h"
 
 #include "KzDialogueAsset.h"
@@ -10,10 +11,12 @@
 
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundWave.h"
 #include "ISequencer.h"
 #include "ISequencerSection.h"
 #include "SequencerUtilities.h"
 #include "SequencerSectionPainter.h"
+#include "TimeToPixel.h"
 #include "MovieScene.h"
 #include "ScopedTransaction.h"
 
@@ -277,11 +280,61 @@ FText FKzDialogueSection::GetSectionTitle() const
 	return LOCTEXT("MissingLine", "<missing line>");
 }
 
+const FKzDialogueLine* FKzDialogueSection::FindVoicedLine() const
+{
+	const FKzDialogueLine* Line = Section && Track && Track->DialogueAsset && !Track->bSuppressAudio ? Track->DialogueAsset->FindLine(Section->LineId) : nullptr;
+	return Line && !Line->Audio.IsNull() ? Line : nullptr;
+}
+
+float FKzDialogueSection::GetSectionHeight(const UE::Sequencer::FViewDensityInfo& /*ViewDensity*/) const
+{
+	return FindVoicedLine() ? 48.f : 28.f;
+}
+
+void FKzDialogueSection::Tick(const FGeometry& /*AllottedGeometry*/, const FGeometry& /*ClippedGeometry*/, const double /*InCurrentTime*/, const float /*InDeltaTime*/)
+{
+	const FKzDialogueLine* Line = FindVoicedLine();
+	const FSoftObjectPath Audio = Line ? Line->Audio.ToSoftObjectPath() : FSoftObjectPath();
+	if (Audio != WaveformAudio)
+	{
+		WaveformAudio = Audio;
+		USoundWave* Wave = Line ? Cast<USoundWave>(Line->Audio.LoadSynchronous()) : nullptr;
+		Waveform = Wave ? TSharedPtr<FKzWaveformPreview>(KzBuildWaveformPreview(Wave)) : nullptr;
+	}
+}
+
 int32 FKzDialogueSection::OnPaintSection(FSequencerSectionPainter& InPainter) const
 {
 	// A line the track's asset lacks (asset swapped, line deleted) paints red.
 	const bool bMissing = !Section || !Track || !Track->DialogueAsset || Track->DialogueAsset->IndexOfLine(Section->LineId) == INDEX_NONE;
-	return bMissing ? InPainter.PaintSectionBackground(FLinearColor(0.6f, 0.1f, 0.1f)) : InPainter.PaintSectionBackground();
+	int32 LayerId = bMissing ? InPainter.PaintSectionBackground(FLinearColor(0.6f, 0.1f, 0.1f)) : InPainter.PaintSectionBackground();
+
+	const FKzDialogueLine* Line = FindVoicedLine();
+	const float PixelsPerSecond = InPainter.GetTimeConverter().SecondsDeltaToPixel(1.0);
+	if (!Line || !Waveform.IsValid() || PixelsPerSecond <= UE_KINDA_SMALL_NUMBER)
+	{
+		return LayerId;
+	}
+
+	// The band under the title holds the stretch of the take that sounds, cut to the section and to what is on screen.
+	static constexpr float BandTop = 20.f;
+	static const FLinearColor WaveColor(FColor(185, 198, 242, 230));
+
+	const FGeometry& Geometry = InPainter.SectionGeometry;
+	const FVector2f Size(Geometry.GetLocalSize());
+	const float AudioOffset = Line->GetAudioRequestOffset();
+	const float AudioEnd = Line->AudioEndTime > 0.f ? Line->AudioEndTime : Waveform->Duration;
+	const float Left = FMath::Max3(0.f, static_cast<float>(Geometry.AbsoluteToLocal(InPainter.SectionClippingRect.GetTopLeft()).X), (AudioOffset + FMath::Max(0.f, Line->AudioStartTime)) * PixelsPerSecond);
+	const float Right = FMath::Min3(Size.X, static_cast<float>(Geometry.AbsoluteToLocal(InPainter.SectionClippingRect.GetBottomRight()).X), (AudioOffset + AudioEnd) * PixelsPerSecond);
+	const float BandHeight = Size.Y - BandTop - 2.f;
+	if (Right - Left < 1.f || BandHeight < 4.f)
+	{
+		return LayerId;
+	}
+
+	const FGeometry Band = Geometry.MakeChild(FVector2f(Right - Left, BandHeight), FSlateLayoutTransform(FVector2f(Left, BandTop)));
+	KzPaintWaveform(*Waveform, Band, InPainter.DrawElements, ++LayerId, BandHeight * 0.5f - 1.f, Left / PixelsPerSecond - AudioOffset, 1.f / PixelsPerSecond, [](float) { return WaveColor; });
+	return LayerId;
 }
 
 #undef LOCTEXT_NAMESPACE
