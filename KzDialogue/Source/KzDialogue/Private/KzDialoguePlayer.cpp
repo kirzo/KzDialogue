@@ -517,8 +517,12 @@ void UKzDialoguePlayer::Enter_LineEntering()
 	// Ambient template arguments go in before anyone sees the line, so every event and view gets a copy that formats.
 	ResolveLineFormatArguments();
 
-	// Silent pre-line gap: nothing presents (no subtitle, audio or view enter) until it elapses. A line joined under way is past it.
-	const float Gap = FMath::Max(0.0f, CurrentLine.LineStartDelay) / FMath::Max(0.1f, TimeScale);
+	// Silent pre-line gap: nothing presents (no subtitle, audio or view enter) until it elapses. A line joined under way is past it, one requested under way that far into it.
+	const float Gap = FMath::Max(0.0f, CurrentLine.LineStartDelay) / FMath::Max(0.1f, TimeScale) - CurrentLine.StartOffset;
+	if (Gap < 0.0f)
+	{
+		PresentOffset = -Gap;
+	}
 	if (PresentOffset <= 0.0f && Gap > UE_KINDA_SMALL_NUMBER && ArmTimer(LineStartDelayTimerHandle, &UKzDialoguePlayer::HandleLineStartDelayElapsed, Gap))
 	{
 		return;
@@ -584,7 +588,7 @@ void UKzDialoguePlayer::Enter_LinePlaying()
 		return;
 	}
 
-	if (!ArmTimer(LineTimerHandle, &UKzDialoguePlayer::HandleLineTimerElapsed, ResolveLineDuration(CurrentLine)))
+	if (!ArmTimer(LineTimerHandle, &UKzDialoguePlayer::HandleLineTimerElapsed, FMath::Max(0.1f, ResolveLineDuration(CurrentLine) - PresentOffset)))
 	{
 		// No world (unlikely in normal use): advance immediately.
 		HandleLineTimerElapsed();

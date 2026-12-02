@@ -10,6 +10,7 @@
 #include "Evaluation/PersistentEvaluationData.h"
 #include "MovieSceneKzDialogueTrack.generated.h"
 
+class UAudioComponent;
 class UKzDialogueAsset;
 class UMovieSceneKzDialogueSection;
 
@@ -24,11 +25,18 @@ struct FMovieSceneKzDialogueSectionState : IPersistentEvaluationData
 
 	/** Last evaluated time (tick resolution). TearDown compares it against the section end to tell natural flow-past from a cut. */
 	FFrameTime LastEvalTime;
+
+	/** Where the sequence was (tick resolution) when our line paused: resumed from elsewhere, the line restarts there. */
+	FFrameTime PausedTime;
+
+	/** Sounds the line's audio under a scrubbed playhead. */
+	TWeakObjectPtr<UAudioComponent> ScrubAudio;
 };
 
 /**
- * Per-section Sequencer evaluation template: plays the line when the section is entered while playing,
- * pauses and resumes it with the sequence, and ends it when the section is left.
+ * Per-section Sequencer evaluation template: plays the line from wherever the playhead is in the section
+ * while playing, pauses and resumes it with the sequence, sounds its audio under a scrubbed playhead,
+ * and ends it when the section is left.
  */
 USTRUCT()
 struct FMovieSceneKzDialogueSectionTemplate : public FMovieSceneEvalTemplate
@@ -44,11 +52,17 @@ struct FMovieSceneKzDialogueSectionTemplate : public FMovieSceneEvalTemplate
 	UPROPERTY() bool bSuppressAudio = false;
 	UPROPERTY() float SectionDurationSeconds = 0.0f;
 
+	/** Inclusive section start (tick resolution): the line's second 0. */
+	UPROPERTY() FFrameNumber SectionStartFrame;
+
 	/** Exclusive section end (tick resolution), for TearDown's natural-flow-past test. */
 	UPROPERTY() FFrameNumber SectionEndFrame;
 
 	/** How close (in tick-resolution frames) the last evaluation must be to the section end to count as natural flow-past. */
 	UPROPERTY() FFrameNumber NaturalEndThresholdFrames;
+
+	/** How far (in tick-resolution frames) the playhead may sit from where a line paused for it to resume instead of restarting there. */
+	UPROPERTY() FFrameNumber ResumeToleranceFrames;
 
 	/** Opt in to Setup/TearDown: without these flags the evaluation system never calls them. */
 	virtual void SetupOverrides() override { EnableOverrides(RequiresSetupFlag | RequiresTearDownFlag); }

@@ -556,7 +556,7 @@ private:
 	/** A copy: the server's serial of the line it shows. */
 	int32 ShownNetLineSerial = 0;
 
-	/** Seconds into the current line it presents from: a copy joining a line already under way. */
+	/** Seconds into the current line it presents from: a copy joining a line already under way, or a line requested with a StartOffset. */
 	float PresentOffset = 0.0f;
 
 	struct FSpecificLineBinding

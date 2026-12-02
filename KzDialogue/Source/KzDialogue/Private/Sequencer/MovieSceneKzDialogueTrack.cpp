@@ -10,7 +10,13 @@
 #include "Evaluation/MovieSceneEvaluationTemplate.h"
 #include "IMovieScenePlayer.h"
 #include "MovieScene.h"
+#include "Tracks/MovieSceneAudioTrack.h"
+#include "AudioDevice.h"
+#include "Components/AudioComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
+#include "Generators/SoundWaveScrubber.h"
+#include "Sound/SoundWave.h"
 
 #define LOCTEXT_NAMESPACE "KzDialogueTrack"
 
@@ -40,6 +46,64 @@ namespace
 	{
 		return DialoguePlayer && DialoguePlayer->IsPlaying() && DialoguePlayer->GetCurrentLineId() == LineId;
 	}
+
+	// The line's audio under a dragged or stepped playhead, sounded as Sequencer's own audio track does; silent on any other evaluation.
+	void UpdateScrubAudio(FMovieSceneKzDialogueSectionState& State, UWorld* World, const FKzDialogueLine* Line, float SectionSeconds, EMovieScenePlayerStatus::Type Status)
+	{
+		const bool bDragging = Status == EMovieScenePlayerStatus::Scrubbing;
+		UAudioComponent* Component = State.ScrubAudio.Get();
+		USoundBase* Sound = Line && !Line->Audio.IsNull() && (bDragging || Status == EMovieScenePlayerStatus::Stepping) ? Line->Audio.LoadSynchronous() : nullptr;
+		const float AudioTime = Sound ? SectionSeconds - Line->GetAudioRequestOffset() : 0.0f;
+
+		// Outside the take's trimmed range nothing sounds.
+		if (!Sound || AudioTime < FMath::Max(0.0f, Line->AudioStartTime) || AudioTime >= (Line->AudioEndTime > 0.0f ? Line->AudioEndTime : Sound->GetDuration()))
+		{
+			if (Component && Component->IsPlaying()) { Component->Stop(); }
+			return;
+		}
+
+		if (!Component)
+		{
+			// Owned by the world settings, so it goes with the world if the section never tears down.
+			Component = FAudioDevice::CreateComponent(Sound, FAudioDevice::FCreateComponentParams(World, World->GetWorldSettings()));
+			if (!Component) { return; }
+			Component->SetFlags(RF_Transient);
+			Component->bAllowSpatialization = false;
+			Component->bIsUISound = true;
+			State.ScrubAudio = Component;
+		}
+
+#if WITH_EDITOR
+		USoundWave* Wave = Cast<USoundWave>(Sound);
+		if (bDragging && Wave && !Wave->IsProcedurallyGenerated())
+		{
+			UScrubbedSound* Scrubbed = Cast<UScrubbedSound>(Component->Sound);
+			if (Scrubbed && Component->IsPlaying())
+			{
+				Scrubbed->SetPlayheadTime(AudioTime);
+				return;
+			}
+
+			if (!Scrubbed) { Scrubbed = NewObject<UScrubbedSound>(Component, NAME_None, RF_Transient); }
+			Scrubbed->SetSoundWave(Wave);
+			Scrubbed->SetPlayheadTime(AudioTime);
+			Scrubbed->SetGrainDurationRange(FVector2D(0.08, 0.05));
+			Scrubbed->SetIsScrubbing(true);
+			Component->SetSound(Scrubbed);
+			Component->Play();
+			return;
+		}
+#endif
+
+		Component->Stop();
+		Component->SetSound(Sound);
+		Component->Play(AudioTime);
+
+		// A frame longer than the burst would stop it before it is heard.
+		float BurstSeconds = AudioTrackConstants::ScrubDuration;
+		if (const FAudioDevice* AudioDevice = Component->GetAudioDevice()) { BurstSeconds = FMath::Max(BurstSeconds, AudioDevice->GetGameDeltaTime() * 1.5f); }
+		Component->StopDelayed(BurstSeconds);
+	}
 }
 
 FMovieSceneKzDialogueSectionTemplate::FMovieSceneKzDialogueSectionTemplate(const UMovieSceneKzDialogueTrack& InTrack, const UMovieSceneKzDialogueSection& InSection)
@@ -48,7 +112,7 @@ FMovieSceneKzDialogueSectionTemplate::FMovieSceneKzDialogueSectionTemplate(const
 	, LineId(InSection.LineId)
 	, bSuppressAudio(InTrack.bSuppressAudio)
 {
-	const FFrameNumber SectionStartFrame = InSection.HasStartFrame() ? InSection.GetInclusiveStartFrame() : 0;
+	SectionStartFrame = InSection.HasStartFrame() ? InSection.GetInclusiveStartFrame() : 0;
 	SectionEndFrame = InSection.HasEndFrame() ? InSection.GetExclusiveEndFrame() : 0;
 
 	if (UMovieScene* MovieScene = InTrack.GetTypedOuter<UMovieScene>())
@@ -60,6 +124,9 @@ FMovieSceneKzDialogueSectionTemplate::FMovieSceneKzDialogueSectionTemplate(const
 		// Generous margin over a frame delta (hitches included): evaluations closer than this to
 		// the section end count as having reached it.
 		NaturalEndThresholdFrames = TickResolution.AsFrameNumber(0.5);
+
+		// Above the half frame the editor snaps the playhead by when it stops.
+		ResumeToleranceFrames = TickResolution.AsFrameNumber(0.1);
 	}
 }
 
@@ -103,6 +170,11 @@ void FMovieSceneKzDialogueSectionTemplate::TearDown(FPersistentEvaluationData& P
 
 	if (State)
 	{
+		if (UAudioComponent* ScrubAudio = State->ScrubAudio.Get())
+		{
+			ScrubAudio->Stop();
+			ScrubAudio->DestroyComponent();
+		}
 		State->bFired = false;
 		State->bPausedLine = false;
 	}
@@ -119,38 +191,57 @@ void FMovieSceneKzDialogueSectionTemplate::Evaluate(const FMovieSceneEvaluationO
 		float SectionDurationSeconds = 0.0f;
 		EMovieScenePlayerStatus::Type Status = EMovieScenePlayerStatus::Stopped;
 		FFrameTime EvalTime;
+		FFrameTime SweepStart;
+		float SectionSeconds = 0.0f;
+		float StartOffset = 0.0f;
+		FFrameNumber ResumeToleranceFrames;
 
 		virtual void Execute(const FMovieSceneContext& InContext, const FMovieSceneEvaluationOperand& InOperand, FPersistentEvaluationData& InPersistentData, IMovieScenePlayer& InPlayer) override
 		{
 			// Setup() is not always called before Execute in the modern evaluation flow.
 			FMovieSceneKzDialogueSectionState& State = InPersistentData.GetOrAddSectionData<FMovieSceneKzDialogueSectionState>();
+			const FFrameTime PreviousTime = State.LastEvalTime;
 			State.LastEvalTime = EvalTime;
 
 			UKzDialogueSubsystem* Sub = nullptr;
-			const FGameplayTag EffectiveChannel = ResolveSectionChannel(InPlayer, WeakAsset.Get(), Channel, LineId, Sub);
+			UKzDialogueAsset* AssetPtr = WeakAsset.Get();
+			const FGameplayTag EffectiveChannel = ResolveSectionChannel(InPlayer, AssetPtr, Channel, LineId, Sub);
 
 			// The sequence plays on every machine, so each says its lines itself; a dedicated server has nobody to say them to.
 			if (!Sub || Sub->GetWorld()->GetNetMode() == NM_DedicatedServer) { return; }
-			UKzDialoguePlayer* DialoguePlayer = FindSectionPlayer(Sub, EffectiveChannel, WeakAsset.Get(), LineId);
+			UKzDialoguePlayer* DialoguePlayer = FindSectionPlayer(Sub, EffectiveChannel, AssetPtr, LineId);
 
 			if (Status == EMovieScenePlayerStatus::Playing)
 			{
 				if (State.bPausedLine)
 				{
 					State.bPausedLine = false;
-					if (IsOwnLine(DialoguePlayer, LineId)) { DialoguePlayer->Resume(); }
+					if (IsOwnLine(DialoguePlayer, LineId))
+					{
+						// The playhead moved while the sequence was not playing: the line restarts where it is now.
+						if (FMath::Abs((SweepStart - State.PausedTime).AsDecimal()) > ResumeToleranceFrames.Value)
+						{
+							DialoguePlayer->Interrupt();
+							State.bFired = false;
+						}
+						else
+						{
+							DialoguePlayer->Resume();
+						}
+					}
 				}
-				else if (!State.bFired)
+
+				if (!State.bFired)
 				{
 					// Marked fired even when the channel refuses the line, or it would retry every frame.
 					State.bFired = true;
 
 					FKzDialogueLine LineCopy;
-					UKzDialogueAsset* AssetPtr = WeakAsset.Get();
 					if (IsValid(AssetPtr) && AssetPtr->TryGetLineById(LineId, LineCopy))
 					{
 						if (bSuppressAudio) { LineCopy.Audio = nullptr; }
 						if (SectionDurationSeconds > 0.f) { LineCopy.Duration = SectionDurationSeconds; }
+						LineCopy.StartOffset = StartOffset;
 						// The sequence owns the timing: a line that would wait for its channel is dropped, not played late.
 						UKzDialogueSubsystem::FLocalRequestScope LocalScope(*Sub);
 						if (Sub->PlayLine(LineCopy, EffectiveChannel) && Sub->GetLastPlayResult() == EKzDialoguePlayResult::Queued)
@@ -160,12 +251,15 @@ void FMovieSceneKzDialogueSectionTemplate::Evaluate(const FMovieSceneEvaluationO
 					}
 				}
 			}
-			else if ((Status == EMovieScenePlayerStatus::Stopped || Status == EMovieScenePlayerStatus::Paused) && State.bFired && !State.bPausedLine && IsOwnLine(DialoguePlayer, LineId))
+			else if (State.bFired && !State.bPausedLine && IsOwnLine(DialoguePlayer, LineId))
 			{
-				// Pausing a sequence evaluates it as Stopped with the section still in the field.
+				// Pausing a sequence evaluates it as Stopped with the section still in the field; a scrub, a step or a jump holds the line too.
 				DialoguePlayer->Pause();
 				State.bPausedLine = true;
+				State.PausedTime = PreviousTime;
 			}
+
+			UpdateScrubAudio(State, Sub->GetWorld(), bSuppressAudio || !IsValid(AssetPtr) ? nullptr : AssetPtr->FindLine(LineId), SectionSeconds, Status);
 		}
 	};
 
@@ -177,6 +271,11 @@ void FMovieSceneKzDialogueSectionTemplate::Evaluate(const FMovieSceneEvaluationO
 	Token.SectionDurationSeconds = SectionDurationSeconds;
 	Token.Status = Context.GetStatus();
 	Token.EvalTime = Context.GetTime();
+	Token.SweepStart = Context.GetRange().GetLowerBoundValue();
+	Token.SectionSeconds = static_cast<float>(Context.GetFrameRate().AsSeconds(Context.GetTime() - SectionStartFrame));
+	// A sweep that began inside the section (the sequence started or was dropped there) enters the line under way.
+	Token.StartOffset = Context.GetDirection() == EPlayDirection::Forwards && Token.SweepStart > FFrameTime(SectionStartFrame) ? Token.SectionSeconds : 0.0f;
+	Token.ResumeToleranceFrames = ResumeToleranceFrames;
 	ExecutionTokens.Add(MoveTemp(Token));
 }
 

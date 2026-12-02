@@ -240,6 +240,9 @@ struct KZDIALOGUE_API FKzDialogueLine
 	/** Shown again by a resumed dialogue graph play: the memory already counted it. */
 	bool bResumed = false;
 
+	/** Seconds the line is already under way when requested, its LineStartDelay counted: it starts that far in. Set by the call site on its line copy, never authored. */
+	float StartOffset = 0.0f;
+
 #if WITH_EDITORONLY_DATA
 	/** Director notes for the translator: tone, intent, audience. Not localizable; exported alongside the line in the translation flow, never shipped. */
 	UPROPERTY(EditAnywhere, Category = "Dialogue|Line|Localization", meta = (MultiLine = true))
@@ -298,6 +301,9 @@ struct KZDIALOGUE_API FKzDialogueLine
 
 	/** Timeline second at which the audio's second 0 plays, the timeline starting with the audio's schedule: AudioStartDelay (compressed by TimeScale, as the player does) ahead, AudioStartTime cut away. */
 	float GetAudioTimelineOffset(float TimeScale = 1.0f) const { return FMath::Max(0.0f, AudioStartDelay) / FMath::Max(0.1f, TimeScale) - FMath::Max(0.0f, AudioStartTime); }
+
+	/** Seconds from the line's request to the audio's second 0, at TimeScale 1: GetAudioTimelineOffset with LineStartDelay ahead. */
+	float GetAudioRequestOffset() const { return FMath::Max(0.0f, LineStartDelay) + GetAudioTimelineOffset(); }
 
 	/**
 	 * Returns a "(Speaker) Text" formatted label for this line, suitable for editor

@@ -32,7 +32,8 @@ public class KzDialogue : ModuleRules
 				"SlateCore",
 				"InputCore",
 				"AssetRegistry",
-				"LevelSequence"
+				"LevelSequence",
+				"AudioMixer"
 			}
 			);
 	}
