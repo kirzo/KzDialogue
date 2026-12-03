@@ -168,6 +168,7 @@ TArray<FKzFountainSection> KzFountain::Parse(const FString& Script, const FStrin
 		return Sections.Last();
 	};
 
+	FString Group;
 	bool bInBlock = false;
 	TArray<FString> TextParts;
 	TArray<FString> NoteParts;
@@ -216,10 +217,13 @@ TArray<FKzFountainSection> KzFountain::Parse(const FString& Script, const FStrin
 			while (Depth < Content.Len() && Content[Depth] == TEXT('#')) { ++Depth; }
 			const FString Title = Content.RightChop(Depth).TrimStartAndEnd();
 
-			// Scene headings written as sections ("##EXT. FOREST - DAY") stay inside the section.
-			if (!IsSceneHeading(Title))
+			// '###' and deeper, and scene headings written as sections ("##EXT. FOREST - DAY"), stay inside the section.
+			if (Depth <= 2 && !IsSceneHeading(Title))
 			{
-				Sections.AddDefaulted_GetRef().Title = Title;
+				if (Depth == 1) { Group = Title; }
+				FKzFountainSection& Section = Sections.AddDefaulted_GetRef();
+				Section.Title = Title;
+				Section.Group = Group;
 			}
 		}
 
@@ -291,13 +295,19 @@ bool FKzFountainParseTest::RunTest(const FString& Parameters)
 		TEXT("##EXT. FIELD - DAY\n\nAction /* cut */ here.\n\n")
 		TEXT("MARA (CONT.)\n(dark)\nHello, *{Kirzo}*. [[Pause before.]]\nSecond (beat) line\x2014(sighs)\x2014") TEXT("done (dryly).\n")
 		TEXT("KIRZO\n(scared)\nYes.\n[Insert: close-up.]\n\n")
-		TEXT("GUARDS\n(laughing)\n")
+		TEXT("GUARDS\n(laughing)\n\n")
+		TEXT("## TOPIC\n\nKIRZO\nIn the topic.\n\n### NOTE\n\nMARA\nStill the topic.\n\n")
 		TEXT("#EMPTY\n\nJust action.\n");
 
 	const TArray<FKzFountainSection> Sections = KzFountain::Parse(Script, TEXT("Default"));
-	if (!TestEqual(TEXT("Sections"), Sections.Num(), 2)) { return false; }
+	if (!TestEqual(TEXT("Sections"), Sections.Num(), 3)) { return false; }
 	TestEqual(TEXT("Default title"), Sections[0].Title, TEXT("Default"));
+	TestTrue(TEXT("Default group"), Sections[0].Group.IsEmpty());
 	TestEqual(TEXT("Title"), Sections[1].Title, TEXT("CUTSCENE: THE KING'S END"));
+	TestEqual(TEXT("Group of its own"), Sections[1].Group, Sections[1].Title);
+	TestEqual(TEXT("Sub-section"), Sections[2].Title, TEXT("TOPIC"));
+	TestEqual(TEXT("Sub-section group"), Sections[2].Group, Sections[1].Title);
+	TestEqual(TEXT("Deeper heading stays inside"), Sections[2].Blocks.Num(), 2);
 	TestEqual(TEXT("Asset"), Sections[1].AssetName, TEXT("DLG_End"));
 	if (!TestEqual(TEXT("Blocks"), Sections[1].Blocks.Num(), 3)) { return false; }
 

@@ -15,10 +15,13 @@ struct FKzFountainBlock
 	FString Notes;
 };
 
-/** A '#' section of the script holding dialogue: it becomes one dialogue asset. */
+/** A '##' section of the script holding dialogue, or a '#' one with dialogue before its first '##': it becomes one dialogue asset. */
 struct FKzFountainSection
 {
 	FString Title;
+
+	/** The '#' section it is in, empty before the first one. */
+	FString Group;
 
 	/** Asset name pinned by an [[asset: Name]] note in the section, empty otherwise. */
 	FString AssetName;
@@ -28,7 +31,10 @@ struct FKzFountainSection
 
 namespace KzFountain
 {
-	/** Dialogue sections of a Fountain script. Dialogue before the first section goes to one titled DefaultTitle. Sections without dialogue are dropped. */
+	/**
+	 * Dialogue sections of a Fountain script: '#' groups them, '##' starts one, deeper headings and scene headings stay inside it.
+	 * Dialogue before the first section goes to one titled DefaultTitle. Sections without dialogue are dropped.
+	 */
 	TArray<FKzFountainSection> Parse(const FString& Script, const FString& DefaultTitle);
 
 	/** A cue or token reduced for matching: uppercase letters and digits only ("Old Guard" and "OLDGUARD" match). */

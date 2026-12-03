@@ -86,6 +86,14 @@ public:
 	/** The section of ScriptSource this dialogue comes from. */
 	UPROPERTY(VisibleAnywhere, AdvancedDisplay, Category = "Script")
 	FString ScriptSection;
+
+	/** The '#' section holding ScriptSection, which names the dialogue's folder. Empty for one before any. */
+	UPROPERTY(VisibleAnywhere, AdvancedDisplay, Category = "Script")
+	FString ScriptGroup;
+
+	/** Folder of scripts this dialogue was imported with, empty when its script was imported alone. Reimport Script reimports the whole folder. */
+	UPROPERTY(VisibleAnywhere, AdvancedDisplay, AssetRegistrySearchable, Category = "Script")
+	FString ScriptFolder;
 #endif
 
 	/** Find a line by its stable id. Returns INDEX_NONE if not found. */

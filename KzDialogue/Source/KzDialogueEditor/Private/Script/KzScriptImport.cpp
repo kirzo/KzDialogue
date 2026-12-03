@@ -9,23 +9,27 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetToolsModule.h"
+#include "AssetViewUtils.h"
 #include "ContentBrowserMenuContexts.h"
 #include "DesktopPlatformModule.h"
 #include "Editor.h"
 #include "EditorDirectories.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Notifications/NotificationManager.h"
+#include "HAL/FileManager.h"
 #include "IDetailsView.h"
 #include "Misc/FileHelper.h"
 #include "Misc/MessageDialog.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "ObjectTools.h"
 #include "PropertyCustomizationHelpers.h"
 #include "PropertyEditorModule.h"
 #include "ScopedTransaction.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
 #include "ToolMenus.h"
+#include "UObject/ObjectRedirector.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/Input/SButton.h"
@@ -56,9 +60,17 @@ namespace
 		int32 NewIndex = INDEX_NONE;
 	};
 
+	struct FScriptSection : FKzFountainSection
+	{
+		FString ScriptFile;
+
+		/** Where its dialogue goes. */
+		FString Folder;
+	};
+
 	struct FPlannedAsset
 	{
-		const FKzFountainSection* Section = nullptr;
+		const FScriptSection* Section = nullptr;
 		UKzDialogueAsset* Existing = nullptr;
 		FString AssetName;
 		TArray<FScriptLine> NewLines;
@@ -85,9 +97,14 @@ namespace
 
 	struct FImportPlan
 	{
-		FString ScriptFile;
+		/** The script's file name, or the folder's name for a folder import. */
+		FString Label;
 		FString Folder;
-		TArray<FKzFountainSection> Sections;
+
+		/** The folder of scripts for a folder import, empty for one script. */
+		FString ScriptFolder;
+		TArray<FString> ScriptFiles;
+		TArray<FScriptSection> Sections;
 		TMap<FString, FAssetData> SpeakersByToken;
 		TMap<FString, UKzSpeakerAsset*> SpeakersByScriptName;
 		FString SpeakerFolder = TEXT("/Game/Dialogue/Speakers");
@@ -109,17 +126,24 @@ namespace
 
 	const TCHAR* const DialoguePrefix = TEXT("DLG_");
 
-	/** Each dialogue gets a folder of its own, for its voice-over too: "Folder/MeetingTheKingsRoad/DLG_MeetingTheKingsRoad". */
-	FString DialogueFolderName(const FString& AssetName)
+	FString FolderOf(const UObject& Asset)
 	{
-		return AssetName.StartsWith(DialoguePrefix) ? AssetName.RightChop(FCString::Strlen(DialoguePrefix)) : AssetName;
+		return FPackageName::GetLongPackagePath(Asset.GetPackage()->GetName());
 	}
 
-	/** The folder a dialogue was imported into: the one holding its own folder. */
-	FString ImportFolderOf(const FAssetData& Data)
+	/** A '#' section's title or a script's name as a folder name: as written, without the characters a package path can't hold. */
+	FString FolderName(const FString& Title)
 	{
-		const FString Path = Data.PackagePath.ToString();
-		return FPaths::GetCleanFilename(Path) == DialogueFolderName(Data.AssetName.ToString()) ? FPaths::GetPath(Path) : Path;
+		return ObjectTools::SanitizeInvalidChars(Title, INVALID_LONGPACKAGE_CHARACTERS);
+	}
+
+	/** The folder a dialogue was imported into: the one above its '#' folder and, for a folder import, above its script's folder. */
+	FString ImportFolderOf(const UKzDialogueAsset& Dialogue)
+	{
+		FString Folder = FolderOf(Dialogue);
+		if (!Dialogue.ScriptGroup.IsEmpty()) { Folder = FPaths::GetPath(Folder); }
+		if (!Dialogue.ScriptFolder.IsEmpty()) { Folder = FPaths::GetPath(Folder); }
+		return Folder;
 	}
 
 	FString Describe(const UKzSpeakerAsset* Speaker, const FString& Text, const FString& Notes)
@@ -163,6 +187,41 @@ namespace
 		}
 		FEditorDirectories::Get().SetLastDirectory(ELastDirectory::GENERIC_IMPORT, FPaths::GetPath(Files[0]));
 		OutFile = Files[0];
+		return true;
+	}
+
+	bool PickScriptFolder(const FText& Title, FString& OutFolder)
+	{
+		FString Folder;
+		const void* ParentWindow = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+		if (!FDesktopPlatformModule::Get()->OpenDirectoryDialog(ParentWindow, Title.ToString(), FEditorDirectories::Get().GetLastDirectory(ELastDirectory::GENERIC_IMPORT), Folder))
+		{
+			return false;
+		}
+		FEditorDirectories::Get().SetLastDirectory(ELastDirectory::GENERIC_IMPORT, Folder);
+		OutFolder = Folder;
+		return true;
+	}
+
+	/** Parses a script into Plan, its dialogues going in Folder. False if the file can't be read. */
+	bool AddScript(FImportPlan& Plan, const FString& ScriptFile, const FString& Folder)
+	{
+		FString Script;
+		if (!FFileHelper::LoadFileToString(Script, *ScriptFile))
+		{
+			Notify(FText::Format(LOCTEXT("ReadFailed", "Could not read {0}."), FText::FromString(ScriptFile)), false);
+			return false;
+		}
+
+		const FString FullPath = FPaths::ConvertRelativePathToFull(ScriptFile);
+		Plan.ScriptFiles.Add(FullPath);
+		for (FKzFountainSection& Section : KzFountain::Parse(Script, FPaths::GetBaseFilename(ScriptFile)))
+		{
+			FScriptSection& Added = Plan.Sections.AddDefaulted_GetRef();
+			Added.Folder = Section.Group.IsEmpty() ? Folder : Folder / FolderName(Section.Group);
+			Added.ScriptFile = FullPath;
+			static_cast<FKzFountainSection&>(Added) = MoveTemp(Section);
+		}
 		return true;
 	}
 
@@ -455,9 +514,13 @@ namespace
 		return Out;
 	}
 
+	/** The script, or folder of scripts, a dialogue was imported from, or this import reads. */
+	FString OriginOf(const UKzDialogueAsset& Dialogue) { return FPaths::GetCleanFilename(Dialogue.ScriptFolder.IsEmpty() ? Dialogue.ScriptSource : Dialogue.ScriptFolder); }
+	FString OriginOf(const FImportPlan& Plan) { return FPaths::GetCleanFilename(Plan.ScriptFolder.IsEmpty() ? Plan.ScriptFiles[0] : Plan.ScriptFolder); }
+
 	/**
-	 * Matches each section to a dialogue anywhere under the folder, by script section and then by name, or gives it a new name, and diffs its lines.
-	 * A folder holds one script: importing another one (a cut version, a renamed file) updates the dialogues already there.
+	 * Matches each section to a dialogue anywhere under the folder, by script section in its place, then anywhere, then by name, or gives it a new name, and diffs its lines.
+	 * A folder holds one import: another one (a cut version, a renamed file) updates the dialogues already there, moving them where it puts them.
 	 */
 	void PlanAssets(FImportPlan& Plan)
 	{
@@ -466,7 +529,7 @@ namespace
 
 		TArray<UKzDialogueAsset*> Unclaimed;
 		TSet<FString> TakenNames;
-		TSet<FString> OtherScripts;
+		TSet<FString> OtherOrigins;
 		for (const FAssetData& Data : FolderAssets)
 		{
 			TakenNames.Add(Data.AssetName.ToString());
@@ -474,15 +537,15 @@ namespace
 			if (!Dialogue) { continue; }
 
 			Unclaimed.Add(Dialogue);
-			const FString Source = FPaths::GetCleanFilename(Dialogue->ScriptSource);
-			if (!Source.IsEmpty() && !Source.Equals(FPaths::GetCleanFilename(Plan.ScriptFile), ESearchCase::IgnoreCase))
+			const FString Origin = OriginOf(*Dialogue);
+			if (!Origin.IsEmpty() && !Origin.Equals(OriginOf(Plan), ESearchCase::IgnoreCase))
 			{
-				OtherScripts.Add(Source);
+				OtherOrigins.Add(Origin);
 			}
 		}
-		for (const FString& Other : OtherScripts)
+		for (const FString& Other : OtherOrigins)
 		{
-			Plan.Warnings.Add(FText::Format(LOCTEXT("OtherScript", "This folder's dialogues come from {0}: this script replaces it."), FText::FromString(Other)));
+			Plan.Warnings.Add(FText::Format(LOCTEXT("OtherScript", "This folder's dialogues come from {0}: this import replaces it."), FText::FromString(Other)));
 		}
 
 		auto Claim = [&Unclaimed](TFunctionRef<bool(const UKzDialogueAsset&)> Matches) -> UKzDialogueAsset*
@@ -494,17 +557,24 @@ namespace
 			return Claimed;
 		};
 
-		// Every section claims its own dialogue first, so a name match never takes one another section owns.
-		for (const FKzFountainSection& Section : Plan.Sections)
+		// Every section claims its own dialogue first, so a name match never takes one another section owns. The one already in place goes first, for titles used twice.
+		for (const FScriptSection& Section : Plan.Sections)
 		{
 			FPlannedAsset& Planned = Plan.Assets.AddDefaulted_GetRef();
 			Planned.Section = &Section;
-			Planned.Existing = Claim([&Section](const UKzDialogueAsset& Dialogue) { return !Dialogue.ScriptSource.IsEmpty() && Dialogue.ScriptSection == Section.Title; });
+			Planned.Existing = Claim([&Section](const UKzDialogueAsset& Dialogue) { return !Dialogue.ScriptSource.IsEmpty() && Dialogue.ScriptSection == Section.Title && FolderOf(Dialogue) == Section.Folder; });
+		}
+		for (FPlannedAsset& Planned : Plan.Assets)
+		{
+			if (!Planned.Existing)
+			{
+				Planned.Existing = Claim([&Section = *Planned.Section](const UKzDialogueAsset& Dialogue) { return !Dialogue.ScriptSource.IsEmpty() && Dialogue.ScriptSection == Section.Title; });
+			}
 		}
 
 		for (FPlannedAsset& Planned : Plan.Assets)
 		{
-			const FKzFountainSection& Section = *Planned.Section;
+			const FScriptSection& Section = *Planned.Section;
 			const FString Wanted = Section.AssetName.IsEmpty() ? DialoguePrefix + KzFountain::ToPascalCase(Section.Title) : Section.AssetName;
 			if (!Planned.Existing)
 			{
@@ -543,6 +613,12 @@ namespace
 
 		for (const FPlannedAsset& Planned : Plan.Assets)
 		{
+			if (!Planned.Section->Group.IsEmpty() && Planned.Section->Title == Planned.Section->Group)
+			{
+				Plan.Warnings.Add(FText::Format(LOCTEXT("GroupDialogue", "{0}: dialogue right under '# {1}', outside any '##' section."),
+					FText::FromString(Planned.AssetName), FText::FromString(Planned.Section->Group)));
+			}
+
 			TSet<FName> Tokens;
 			for (const FScriptLine& Line : Planned.NewLines) { UKzNamedAsset::GatherTextTokens(FText::FromString(Line.Block->Text), Tokens); }
 			for (const FName Token : Tokens)
@@ -570,10 +646,24 @@ namespace
 		}
 	}
 
+	bool NeedsMove(const FPlannedAsset& Planned)
+	{
+		return Planned.Existing && FolderOf(*Planned.Existing) != Planned.Section->Folder;
+	}
+
 	bool IsUpToDate(const FPlannedAsset& Planned, const FImportPlan& Plan)
 	{
-		return Planned.Existing && Planned.Existing->ScriptSource == Plan.ScriptFile && Planned.Existing->ScriptSection == Planned.Section->Title
+		const UKzDialogueAsset* Existing = Planned.Existing;
+		return Existing && !NeedsMove(Planned) && Existing->ScriptSource == Planned.Section->ScriptFile && Existing->ScriptSection == Planned.Section->Title
+			&& Existing->ScriptGroup == Planned.Section->Group && Existing->ScriptFolder == Plan.ScriptFolder
 			&& !Planned.Lines.ContainsByPredicate([](const FPlannedLine& Line) { return Line.Change != ELineChange::Keep; });
+	}
+
+	/** A folder as the preview shows it: from the import's folder down. */
+	FString ShortFolder(const FString& Folder, const FImportPlan& Plan)
+	{
+		const FString Relative = Folder.RightChop(Plan.Folder.Len());
+		return FPaths::GetCleanFilename(Plan.Folder) + Relative;
 	}
 
 	bool ConfirmPreview(const FImportPlan& Plan)
@@ -607,18 +697,29 @@ namespace
 			AddRow(FString::Printf(TEXT("+ %s: script name of the speaker %s"), *ScriptName.Value, *ScriptName.Key->Token.ToString()), Added, 0.0f, true);
 		}
 
+		FString ShownFolder;
 		for (const FPlannedAsset& Planned : Plan.Assets)
 		{
+			if (Planned.Section->Folder != ShownFolder)
+			{
+				ShownFolder = Planned.Section->Folder;
+				AddRow(ShortFolder(ShownFolder, Plan), FLinearColor::White, 0.0f, true);
+			}
+
 			if (IsUpToDate(Planned, Plan))
 			{
-				AddRow(Planned.AssetName + TEXT(": up to date"), Muted, 0.0f, true);
+				AddRow(Planned.AssetName + TEXT(": up to date"), Muted, 16.0f, true);
 				continue;
 			}
 
-			AddRow(Planned.Existing
+			FString Summary = Planned.Existing
 				? FString::Printf(TEXT("%s: %d changed, %d added, %d removed"), *Planned.AssetName, Planned.Count(ELineChange::Change), Planned.Count(ELineChange::Add), Planned.Count(ELineChange::Remove))
-				: FString::Printf(TEXT("%s: new, %d line(s)"), *Planned.AssetName, Planned.NewLines.Num()),
-				FLinearColor::White, 0.0f, true);
+				: FString::Printf(TEXT("%s: new, %d line(s)"), *Planned.AssetName, Planned.NewLines.Num());
+			if (NeedsMove(Planned))
+			{
+				Summary += TEXT(", moved here from ") + ShortFolder(FolderOf(*Planned.Existing), Plan);
+			}
+			AddRow(Summary, FLinearColor::White, 16.0f, true);
 
 			for (const FPlannedLine& Line : Planned.Lines)
 			{
@@ -629,11 +730,11 @@ namespace
 				switch (Line.Change)
 				{
 				case ELineChange::Keep: break;
-				case ELineChange::Add: AddRow(TEXT("+ ") + NewText, Added, 16.0f); break;
-				case ELineChange::Remove: AddRow(TEXT("- ") + OldText, Removed, 16.0f); break;
+				case ELineChange::Add: AddRow(TEXT("+ ") + NewText, Added, 32.0f); break;
+				case ELineChange::Remove: AddRow(TEXT("- ") + OldText, Removed, 32.0f); break;
 				case ELineChange::Change:
-					AddRow(TEXT("~ ") + NewText, Changed, 16.0f);
-					AddRow(TEXT("was ") + OldText, Muted, 32.0f);
+					AddRow(TEXT("~ ") + NewText, Changed, 32.0f);
+					AddRow(TEXT("was ") + OldText, Muted, 48.0f);
 					break;
 				}
 			}
@@ -641,7 +742,7 @@ namespace
 
 		for (const UKzDialogueAsset* Orphan : Plan.Orphans)
 		{
-			AddRow(Orphan->GetName() + TEXT(": its section is no longer in the script. Kept; delete it by hand if nothing uses it."), Warning, 0.0f, true);
+			AddRow(ShortFolder(FolderOf(*Orphan), Plan) / Orphan->GetName() + TEXT(": its section is no longer in the script. Kept; delete it by hand if nothing uses it."), Warning, 0.0f, true);
 		}
 
 		bool bConfirmed = false;
@@ -651,7 +752,7 @@ namespace
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(8.0f)
 			[
-				SNew(STextBlock).Text(FText::Format(LOCTEXT("PreviewHeader", "{0} into {1}"), FText::FromString(FPaths::GetCleanFilename(Plan.ScriptFile)), FText::FromString(Plan.Folder)))
+				SNew(STextBlock).Text(FText::Format(LOCTEXT("PreviewHeader", "{0} into {1}"), FText::FromString(Plan.Label), FText::FromString(Plan.Folder)))
 			]
 			+ SVerticalBox::Slot().FillHeight(1.0f).Padding(8.0f, 0.0f)
 			[
@@ -687,8 +788,64 @@ namespace
 		return bConfirmed;
 	}
 
+	/** Moves dialogues the import puts elsewhere as the content browser does, saving them, then fixes up the redirectors left behind and deletes the folders left empty. */
+	void MoveDialogues(const FImportPlan& Plan)
+	{
+		TArray<FAssetRenameData> Moves;
+		TArray<FString> OldPaths;
+		TArray<FString> LeftFolders;
+		for (const FPlannedAsset& Planned : Plan.Assets)
+		{
+			if (NeedsMove(Planned))
+			{
+				OldPaths.Add(Planned.Existing->GetPathName());
+				LeftFolders.AddUnique(FolderOf(*Planned.Existing));
+				Moves.Emplace(Planned.Existing, Planned.Section->Folder, Planned.Existing->GetName());
+			}
+		}
+		if (Moves.IsEmpty()) { return; }
+
+		IAssetTools& AssetTools = FAssetToolsModule::GetModule().Get();
+		AssetTools.RenameAssets(Moves);
+
+		TArray<UObjectRedirector*> Redirectors;
+		for (const FString& OldPath : OldPaths)
+		{
+			if (UObjectRedirector* Redirector = FindObject<UObjectRedirector>(nullptr, *OldPath))
+			{
+				Redirectors.Add(Redirector);
+			}
+		}
+		if (Redirectors.Num() > 0)
+		{
+			AssetTools.FixupReferencers(Redirectors);
+		}
+
+		const IAssetRegistry& Registry = IAssetRegistry::GetChecked();
+		TArray<FString> EmptyFolders;
+		for (const FString& Left : LeftFolders)
+		{
+			FString Empty;
+			for (FString Folder = Left; Folder.StartsWith(Plan.Folder + TEXT("/")) && !Registry.HasAssets(FName(*Folder), /*bRecursive=*/true); Folder = FPaths::GetPath(Folder))
+			{
+				Empty = Folder;
+			}
+			if (!Empty.IsEmpty()) { EmptyFolders.AddUnique(Empty); }
+		}
+		const TArray<FString> TopFolders = EmptyFolders.FilterByPredicate([&EmptyFolders](const FString& Folder)
+		{
+			return !EmptyFolders.ContainsByPredicate([&Folder](const FString& Other) { return Folder.StartsWith(Other + TEXT("/")); });
+		});
+		if (TopFolders.Num() > 0)
+		{
+			AssetViewUtils::DeleteFolders(TopFolders);
+		}
+	}
+
 	void Apply(const FImportPlan& Plan)
 	{
+		MoveDialogues(Plan);
+
 		const FScopedTransaction Transaction(LOCTEXT("ImportTransaction", "Import Fountain Script"));
 
 		for (const FNewSpeaker& New : Plan.NewSpeakers)
@@ -724,7 +881,7 @@ namespace
 			}
 			else
 			{
-				Asset = Cast<UKzDialogueAsset>(AssetTools.CreateAsset(Planned.AssetName, Plan.Folder / DialogueFolderName(Planned.AssetName), UKzDialogueAsset::StaticClass(), NewObject<UKzDialogueAssetFactory>()));
+				Asset = Cast<UKzDialogueAsset>(AssetTools.CreateAsset(Planned.AssetName, Planned.Section->Folder, UKzDialogueAsset::StaticClass(), NewObject<UKzDialogueAssetFactory>()));
 				if (!Asset) { continue; }
 				Asset->DisplayName = Planned.Section->Title;
 				++Created;
@@ -747,20 +904,24 @@ namespace
 			}
 
 			Asset->Lines = MoveTemp(Lines);
-			Asset->ScriptSource = Plan.ScriptFile;
+			Asset->ScriptSource = Planned.Section->ScriptFile;
 			Asset->ScriptSection = Planned.Section->Title;
+			Asset->ScriptGroup = Planned.Section->Group;
+			Asset->ScriptFolder = Plan.ScriptFolder;
 			Asset->PostEditChange();
 			Asset->MarkPackageDirty();
 			Imported.Add(Asset);
 		}
 
-		// Orphans follow the folder's script too, so a Reimport Script on one of them never brings back the file this one replaced.
+		// Orphans follow the folder's import too, so a Reimport Script on one of them never brings back the script this one replaced.
 		for (UKzDialogueAsset* Orphan : Plan.Orphans)
 		{
-			if (Orphan->ScriptSource != Plan.ScriptFile)
+			const FString Source = Plan.ScriptFolder.IsEmpty() ? Plan.ScriptFiles[0] : Orphan->ScriptSource;
+			if (Orphan->ScriptSource != Source || Orphan->ScriptFolder != Plan.ScriptFolder)
 			{
 				Orphan->Modify();
-				Orphan->ScriptSource = Plan.ScriptFile;
+				Orphan->ScriptSource = Source;
+				Orphan->ScriptFolder = Plan.ScriptFolder;
 				Orphan->MarkPackageDirty();
 			}
 		}
@@ -770,74 +931,116 @@ namespace
 			GEditor->SyncBrowserToObjects(Imported);
 		}
 		Notify(FText::Format(LOCTEXT("Imported", "{0}: {1} dialogue(s) created, {2} updated, {3} speaker(s) created. Save them to keep the changes."),
-			FText::FromString(FPaths::GetCleanFilename(Plan.ScriptFile)), Created, Updated, Plan.NewSpeakers.Num()), true);
+			FText::FromString(Plan.Label), Created, Updated, Plan.NewSpeakers.Num()), true);
 	}
 
+	void Run(FImportPlan& Plan)
+	{
+		if (Plan.Sections.IsEmpty())
+		{
+			Notify(FText::Format(LOCTEXT("NoDialogue", "{0} has no dialogue."), FText::FromString(Plan.Label)), false);
+			return;
+		}
+
+		IndexSpeakers(Plan);
+		if (!ResolveCues(Plan)) { return; }
+		PlanAssets(Plan);
+		GatherWarnings(Plan);
+
+		const bool bNothingToShow = Plan.NewSpeakers.IsEmpty() && Plan.NewScriptNames.IsEmpty() && Plan.Orphans.IsEmpty() && Plan.Warnings.IsEmpty()
+			&& !Plan.Assets.ContainsByPredicate([&Plan](const FPlannedAsset& Planned) { return !IsUpToDate(Planned, Plan); });
+		if (bNothingToShow)
+		{
+			Notify(FText::Format(LOCTEXT("UpToDate", "{0}: the dialogues are up to date."), FText::FromString(Plan.Label)), true);
+			return;
+		}
+
+		if (ConfirmPreview(Plan))
+		{
+			Apply(Plan);
+		}
+	}
+
+	/** Imports again what the dialogues were imported from, once per import folder. */
 	void Reimport(const TArray<FAssetData>& Selected)
 	{
-		// One script per folder.
-		TMap<FString, FString> ScriptByFolder;
+		TMap<FString, const UKzDialogueAsset*> ByFolder;
 		for (const FAssetData& Data : Selected)
 		{
 			const UKzDialogueAsset* Dialogue = Cast<UKzDialogueAsset>(Data.GetAsset());
-			if (Dialogue && !Dialogue->ScriptSource.IsEmpty() && !ScriptByFolder.Contains(ImportFolderOf(Data)))
+			if (Dialogue && !Dialogue->ScriptSource.IsEmpty() && !ByFolder.Contains(ImportFolderOf(*Dialogue)))
 			{
-				ScriptByFolder.Add(ImportFolderOf(Data), Dialogue->ScriptSource);
+				ByFolder.Add(ImportFolderOf(*Dialogue), Dialogue);
 			}
 		}
 
-		if (ScriptByFolder.IsEmpty())
+		if (ByFolder.IsEmpty())
 		{
 			Notify(LOCTEXT("NotImported", "The selected dialogues were not imported from a script."), false);
 			return;
 		}
 
-		for (TPair<FString, FString>& Job : ScriptByFolder)
+		for (const TPair<FString, const UKzDialogueAsset*>& Job : ByFolder)
 		{
-			if (FPaths::FileExists(Job.Value) || PickScript(FText::Format(LOCTEXT("LocateScript", "Locate {0}"), FText::FromString(FPaths::GetCleanFilename(Job.Value))), Job.Value))
+			FString Source = Job.Value->ScriptFolder.IsEmpty() ? Job.Value->ScriptSource : Job.Value->ScriptFolder;
+			const FText Locate = FText::Format(LOCTEXT("LocateScript", "Locate {0}"), FText::FromString(FPaths::GetCleanFilename(Source)));
+			if (Job.Value->ScriptFolder.IsEmpty())
 			{
-				KzScriptImport::Import(Job.Value, Job.Key);
+				if (FPaths::FileExists(Source) || PickScript(Locate, Source)) { KzScriptImport::Import(Source, Job.Key); }
+			}
+			else if (FPaths::DirectoryExists(Source) || PickScriptFolder(Locate, Source))
+			{
+				KzScriptImport::ImportFolder(Source, Job.Key);
 			}
 		}
+	}
+
+	/** Dialogues under Folder imported with a folder of scripts, found without loading them. */
+	TArray<FAssetData> FindFolderImports(const FString& Folder)
+	{
+		FARFilter Filter;
+		Filter.PackagePaths.Add(FName(*Folder));
+		Filter.bRecursivePaths = true;
+		Filter.ClassPaths.Add(UKzDialogueAsset::StaticClass()->GetClassPathName());
+
+		TArray<FAssetData> Found;
+		IAssetRegistry::GetChecked().GetAssets(Filter, Found);
+		Found.RemoveAll([](const FAssetData& Data)
+		{
+			FString ScriptFolder;
+			return !Data.GetTagValue(GET_MEMBER_NAME_CHECKED(UKzDialogueAsset, ScriptFolder), ScriptFolder) || ScriptFolder.IsEmpty();
+		});
+		return Found;
 	}
 }
 
 void KzScriptImport::Import(const FString& ScriptFile, const FString& Folder)
 {
-	FString Script;
-	if (!FFileHelper::LoadFileToString(Script, *ScriptFile))
+	FImportPlan Plan;
+	Plan.Label = FPaths::GetCleanFilename(ScriptFile);
+	Plan.Folder = Folder;
+	if (AddScript(Plan, ScriptFile, Folder))
 	{
-		Notify(FText::Format(LOCTEXT("ReadFailed", "Could not read {0}."), FText::FromString(ScriptFile)), false);
-		return;
+		Run(Plan);
 	}
+}
+
+void KzScriptImport::ImportFolder(const FString& ScriptFolder, const FString& Folder)
+{
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(ScriptFolder / TEXT("*.fountain")), /*Files=*/true, /*Directories=*/false);
+	Files.Sort();
 
 	FImportPlan Plan;
-	Plan.ScriptFile = FPaths::ConvertRelativePathToFull(ScriptFile);
+	Plan.ScriptFolder = FPaths::ConvertRelativePathToFull(ScriptFolder);
+	FPaths::NormalizeDirectoryName(Plan.ScriptFolder);
+	Plan.Label = FPaths::GetCleanFilename(Plan.ScriptFolder);
 	Plan.Folder = Folder;
-	Plan.Sections = KzFountain::Parse(Script, FPaths::GetBaseFilename(ScriptFile));
-	if (Plan.Sections.IsEmpty())
+	for (const FString& File : Files)
 	{
-		Notify(FText::Format(LOCTEXT("NoDialogue", "{0} has no dialogue."), FText::FromString(FPaths::GetCleanFilename(ScriptFile))), false);
-		return;
+		if (!AddScript(Plan, ScriptFolder / File, Folder / FolderName(FPaths::GetBaseFilename(File)))) { return; }
 	}
-
-	IndexSpeakers(Plan);
-	if (!ResolveCues(Plan)) { return; }
-	PlanAssets(Plan);
-	GatherWarnings(Plan);
-
-	const bool bNothingToShow = Plan.NewSpeakers.IsEmpty() && Plan.NewScriptNames.IsEmpty() && Plan.Orphans.IsEmpty() && Plan.Warnings.IsEmpty()
-		&& !Plan.Assets.ContainsByPredicate([&Plan](const FPlannedAsset& Planned) { return !IsUpToDate(Planned, Plan); });
-	if (bNothingToShow)
-	{
-		Notify(FText::Format(LOCTEXT("UpToDate", "{0}: the dialogues are up to date."), FText::FromString(FPaths::GetCleanFilename(ScriptFile))), true);
-		return;
-	}
-
-	if (ConfirmPreview(Plan))
-	{
-		Apply(Plan);
-	}
+	Run(Plan);
 }
 
 void KzScriptImport::RegisterMenus()
@@ -849,13 +1052,14 @@ void KzScriptImport::RegisterMenus()
 	{
 		const UContentBrowserFolderContext* Context = InSection.FindContext<UContentBrowserFolderContext>();
 		if (!Context || Context->GetSelectedPackagePaths().Num() != 1) { return; }
+		const FString Folder = Context->GetSelectedPackagePaths()[0];
 
 		InSection.AddMenuEntry(
 			TEXT("ImportFountainScript"),
 			LOCTEXT("ImportScript", "Import Fountain Script..."),
-			LOCTEXT("ImportScriptTip", "Create or update one dialogue per section of a Fountain script in this folder. Unknown characters ask for their speaker; a preview lists every change before applying it."),
+			LOCTEXT("ImportScriptTip", "Create or update one dialogue per '##' section of a Fountain script in this folder, in a folder per '#' section. Unknown characters ask for their speaker; a preview lists every change before applying it."),
 			FSlateIcon(),
-			FUIAction(FExecuteAction::CreateLambda([Folder = Context->GetSelectedPackagePaths()[0]]
+			FUIAction(FExecuteAction::CreateLambda([Folder]
 			{
 				FString File;
 				if (PickScript(LOCTEXT("PickScript", "Import Fountain Script"), File))
@@ -863,6 +1067,31 @@ void KzScriptImport::RegisterMenus()
 					KzScriptImport::Import(File, Folder);
 				}
 			})));
+
+		InSection.AddMenuEntry(
+			TEXT("ImportFountainFolder"),
+			LOCTEXT("ImportFolder", "Import Fountain Folder..."),
+			LOCTEXT("ImportFolderTip", "Import every Fountain script in a folder into this one, each in a folder named after its file, with one preview for all."),
+			FSlateIcon(),
+			FUIAction(FExecuteAction::CreateLambda([Folder]
+			{
+				FString ScriptFolder;
+				if (PickScriptFolder(LOCTEXT("PickFolder", "Import Fountain Folder"), ScriptFolder))
+				{
+					KzScriptImport::ImportFolder(ScriptFolder, Folder);
+				}
+			})));
+
+		TArray<FAssetData> FolderImports = FindFolderImports(Folder);
+		if (FolderImports.Num() > 0)
+		{
+			InSection.AddMenuEntry(
+				TEXT("ReimportFountainFolder"),
+				LOCTEXT("ReimportFolder", "Reimport Fountain Folder"),
+				LOCTEXT("ReimportFolderTip", "Update every dialogue of the folder import this folder belongs to, moving them where the scripts put them now."),
+				FSlateIcon(),
+				FUIAction(FExecuteAction::CreateLambda([FolderImports = MoveTemp(FolderImports)] { Reimport(FolderImports); })));
+		}
 	}));
 
 	FToolMenuSection& AssetSection = UToolMenus::Get()->ExtendMenu(TEXT("ContentBrowser.AssetContextMenu.KzDialogueAsset"))->AddSection(TEXT("KzDialogueScript"), LOCTEXT("ScriptSection", "Script"));
@@ -874,7 +1103,7 @@ void KzScriptImport::RegisterMenus()
 		InSection.AddMenuEntry(
 			TEXT("ReimportFountainScript"),
 			LOCTEXT("ReimportScript", "Reimport Script"),
-			LOCTEXT("ReimportScriptTip", "Update the selected dialogues, and the rest of their script's sections in the same folder, from the Fountain script they were imported from."),
+			LOCTEXT("ReimportScriptTip", "Update the selected dialogues, and the rest of their import, from the Fountain script or folder of scripts they were imported from."),
 			FSlateIcon(),
 			FUIAction(FExecuteAction::CreateLambda([SelectedAssets = Context->SelectedAssets] { Reimport(SelectedAssets); })));
 	}));
