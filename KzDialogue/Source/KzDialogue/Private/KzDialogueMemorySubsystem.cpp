@@ -3,6 +3,7 @@
 #include "KzDialogueMemorySubsystem.h"
 
 #include "KzDialogueAsset.h"
+#include "Facts/KzFactSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 
@@ -52,23 +53,32 @@ void UKzDialogueMemorySubsystem::ForgetLine(const FKzDialogueLineRef& Ref)
 
 void UKzDialogueMemorySubsystem::AddFact(FGameplayTag Fact, int32 Count)
 {
-	SetFactCount(Fact, GetFactCount(Fact) + Count);
+	if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(this))
+	{
+		Facts->AddFact(Fact, Count, this);
+	}
 }
 
 void UKzDialogueMemorySubsystem::SetFactCount(FGameplayTag Fact, int32 Count)
 {
-	if (!Fact.IsValid())
+	if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(this))
 	{
-		return;
+		Facts->SetFactCount(Fact, Count, this);
 	}
-	if (Count > 0)
+}
+
+void UKzDialogueMemorySubsystem::RemoveFact(FGameplayTag Fact)
+{
+	if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(this))
 	{
-		Memory.Facts.Add(Fact, Count);
+		Facts->RemoveFact(Fact, this);
 	}
-	else
-	{
-		Memory.Facts.Remove(Fact);
-	}
+}
+
+int32 UKzDialogueMemorySubsystem::GetFactCount(FGameplayTag Fact) const
+{
+	const UKzFactSubsystem* Facts = UKzFactSubsystem::Get(this);
+	return Facts ? Facts->GetFactCount(Fact) : 0;
 }
 
 int32 UKzDialogueMemorySubsystem::GetGraphVisitCount(const FGuid& GraphId, const FGuid& Id) const

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "KzDialogueTypes.h"
+#include "Save/KzSaveParticipant.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "KzDialogueMemorySubsystem.generated.h"
 
@@ -58,10 +59,6 @@ struct KZDIALOGUE_API FKzDialogueMemory
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Memory")
 	TMap<FGuid, FKzAliasMemory> Aliases;
 
-	/** Facts noted by dialogue graphs or gameplay, with how many times each was noted. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Memory")
-	TMap<FGameplayTag, int32> Facts;
-
 	/** The nodes and options each dialogue graph's plays went through, by graph id. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Memory")
 	TMap<FGuid, FKzDialogueGraphVisits> Graphs;
@@ -70,11 +67,12 @@ struct KZDIALOGUE_API FKzDialogueMemory
 /**
  * Game-instance memory of dialogue, surviving level travel: which asset lines were presented and how
  * many times, and what each alias remembers between picks (shuffle bags, the last pick, sequential
- * cursors). Alias cooldowns are world time and stay in UKzDialogueSubsystem. Persistence is the game's
- * business through the snapshot: GetDialogueMemory into the save, ApplyDialogueMemory on load.
+ * cursors). Alias cooldowns are world time and stay in UKzDialogueSubsystem. It goes in the saved game
+ * by itself as a Kz Save Participant; GetDialogueMemory and ApplyDialogueMemory are there to handle it by hand.
+ * Facts live in UKzFactSubsystem.
  */
 UCLASS()
-class KZDIALOGUE_API UKzDialogueMemorySubsystem : public UGameInstanceSubsystem
+class KZDIALOGUE_API UKzDialogueMemorySubsystem : public UGameInstanceSubsystem, public IKzSaveParticipant
 {
 	GENERATED_BODY()
 
@@ -95,21 +93,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|Memory")
 	void ForgetAllLines() { Memory.SeenLines.Reset(); Memory.Aliases.Reset(); }
 
-	/** Notes a fact, adding Count to how many times it was noted. */
-	UFUNCTION(BlueprintCallable, Category = "Dialogue|Memory|Facts")
+	UFUNCTION(BlueprintCallable, Category = "Dialogue|Memory|Facts", meta = (DeprecatedFunction, DeprecationMessage = "Facts moved to the Kz Fact Subsystem: use its Add Fact."))
 	void AddFact(FGameplayTag Fact, int32 Count = 1);
 
-	/** Sets how many times a fact was noted; zero forgets it. */
-	UFUNCTION(BlueprintCallable, Category = "Dialogue|Memory|Facts")
+	UFUNCTION(BlueprintCallable, Category = "Dialogue|Memory|Facts", meta = (DeprecatedFunction, DeprecationMessage = "Facts moved to the Kz Fact Subsystem: use its Set Fact Count."))
 	void SetFactCount(FGameplayTag Fact, int32 Count);
 
-	UFUNCTION(BlueprintCallable, Category = "Dialogue|Memory|Facts")
-	void RemoveFact(FGameplayTag Fact) { Memory.Facts.Remove(Fact); }
+	UFUNCTION(BlueprintCallable, Category = "Dialogue|Memory|Facts", meta = (DeprecatedFunction, DeprecationMessage = "Facts moved to the Kz Fact Subsystem: use its Remove Fact."))
+	void RemoveFact(FGameplayTag Fact);
 
-	UFUNCTION(BlueprintPure, Category = "Dialogue|Memory|Facts")
-	int32 GetFactCount(FGameplayTag Fact) const { const int32* Count = Memory.Facts.Find(Fact); return Count ? *Count : 0; }
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Memory|Facts", meta = (DeprecatedFunction, DeprecationMessage = "Facts moved to the Kz Fact Subsystem: use its Get Fact Count."))
+	int32 GetFactCount(FGameplayTag Fact) const;
 
-	UFUNCTION(BlueprintPure, Category = "Dialogue|Memory|Facts")
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Memory|Facts", meta = (DeprecatedFunction, DeprecationMessage = "Facts moved to the Kz Fact Subsystem: use its Has Fact."))
 	bool HasFact(FGameplayTag Fact) const { return GetFactCount(Fact) > 0; }
 
 	/** Counts a play going through a node or choosing an option of a dialogue graph. Called by the graph instances. */
@@ -142,6 +138,6 @@ public:
 	static UKzDialogueMemorySubsystem* Get(const UObject* WorldContextObject);
 
 private:
-	UPROPERTY(Transient)
+	UPROPERTY(SaveGame)
 	FKzDialogueMemory Memory;
 };

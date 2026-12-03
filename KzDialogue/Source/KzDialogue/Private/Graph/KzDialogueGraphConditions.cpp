@@ -7,6 +7,7 @@
 #include "GameplayTagAssetInterface.h"
 #include "KzDialogueAsset.h"
 #include "KzDialogueMemorySubsystem.h"
+#include "Facts/KzFactSubsystem.h"
 
 #define LOCTEXT_NAMESPACE "KzDialogueGraphConditions"
 
@@ -26,8 +27,8 @@ bool FKzDialogueConditions::Evaluate(const FKzDialogueConditionContext& Context)
 
 bool FKzDialogueCondition_Fact::IsMet(const FKzDialogueConditionContext& Context) const
 {
-	const UKzDialogueMemorySubsystem* Memory = Context.Instance.GetMemory();
-	return Memory && Memory->GetFactCount(Fact) >= AtLeast;
+	const UKzFactSubsystem* Facts = UKzFactSubsystem::Get(&Context.Instance);
+	return Facts && Facts->GetFactCount(Fact) >= AtLeast;
 }
 
 bool FKzDialogueCondition_LineSeen::IsMet(const FKzDialogueConditionContext& Context) const
@@ -69,25 +70,25 @@ bool FKzDialogueCondition_Blueprint::IsMet(const FKzDialogueConditionContext& Co
 
 void FKzDialogueAction_AddFact::Execute(UKzDialogueGraphInstance& Instance) const
 {
-	if (UKzDialogueMemorySubsystem* Memory = Instance.GetMemory())
+	if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(&Instance))
 	{
-		Memory->AddFact(Fact, Count);
+		Facts->AddFact(Fact, Count, &Instance);
 	}
 }
 
 void FKzDialogueAction_SetFact::Execute(UKzDialogueGraphInstance& Instance) const
 {
-	if (UKzDialogueMemorySubsystem* Memory = Instance.GetMemory())
+	if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(&Instance))
 	{
-		Memory->SetFactCount(Fact, Count);
+		Facts->SetFactCount(Fact, Count, &Instance);
 	}
 }
 
 void FKzDialogueAction_RemoveFact::Execute(UKzDialogueGraphInstance& Instance) const
 {
-	if (UKzDialogueMemorySubsystem* Memory = Instance.GetMemory())
+	if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(&Instance))
 	{
-		Memory->RemoveFact(Fact);
+		Facts->RemoveFact(Fact, &Instance);
 	}
 }
 

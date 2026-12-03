@@ -5,6 +5,7 @@
 #include "KzDialoguePlayer.h"
 #include "KzDialogueAsset.h"
 #include "KzDialogueMemorySubsystem.h"
+#include "Facts/KzFactSubsystem.h"
 #include "KzNamedAsset.h"
 #include "KzNamedTokenSubsystem.h"
 #include "KzSpeakerAsset.h"
@@ -116,24 +117,24 @@ float UKzDialogueFunctionLibrary::GetDialogueReadingSpeedScale()
 
 void UKzDialogueFunctionLibrary::AddDialogueFact(const UObject* WorldContextObject, FGameplayTag Fact, int32 Count)
 {
-	if (UKzDialogueMemorySubsystem* Memory = UKzDialogueMemorySubsystem::Get(WorldContextObject))
+	if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(WorldContextObject))
 	{
-		Memory->AddFact(Fact, Count);
+		Facts->AddFact(Fact, Count, WorldContextObject);
 	}
 }
 
 void UKzDialogueFunctionLibrary::RemoveDialogueFact(const UObject* WorldContextObject, FGameplayTag Fact)
 {
-	if (UKzDialogueMemorySubsystem* Memory = UKzDialogueMemorySubsystem::Get(WorldContextObject))
+	if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(WorldContextObject))
 	{
-		Memory->RemoveFact(Fact);
+		Facts->RemoveFact(Fact, WorldContextObject);
 	}
 }
 
 int32 UKzDialogueFunctionLibrary::GetDialogueFactCount(const UObject* WorldContextObject, FGameplayTag Fact)
 {
-	const UKzDialogueMemorySubsystem* Memory = UKzDialogueMemorySubsystem::Get(WorldContextObject);
-	return Memory ? Memory->GetFactCount(Fact) : 0;
+	const UKzFactSubsystem* Facts = UKzFactSubsystem::Get(WorldContextObject);
+	return Facts ? Facts->GetFactCount(Fact) : 0;
 }
 
 bool UKzDialogueFunctionLibrary::HasSeenDialogueLine(const UObject* WorldContextObject, const FKzDialogueLineRef& Ref)
