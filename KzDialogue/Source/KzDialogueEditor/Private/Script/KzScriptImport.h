@@ -15,6 +15,9 @@ namespace KzScriptImport
 	/** Imports every Fountain script in ScriptFolder, not its subfolders, into Folder the same way, each in a folder named after its file, with one preview for all. */
 	void ImportFolder(const FString& ScriptFolder, const FString& Folder);
 
-	/** Content browser entries: Import Fountain Script, Import Fountain Folder and Reimport Fountain Folder on a folder, Reimport Script on dialogues. */
+	/**
+	 * Content browser entries: Import Fountain Script, Import Fountain Folder and Reimport Fountain Folder on a folder, Import Fountain Script into a folder
+	 * named after the script on empty space, Reimport Script on dialogues.
+	 */
 	void RegisterMenus();
 }

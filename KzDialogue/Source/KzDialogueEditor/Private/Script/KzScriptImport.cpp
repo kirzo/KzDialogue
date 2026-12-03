@@ -10,6 +10,8 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetToolsModule.h"
 #include "AssetViewUtils.h"
+#include "ContentBrowserDataMenuContexts.h"
+#include "ContentBrowserDataSubsystem.h"
 #include "ContentBrowserMenuContexts.h"
 #include "DesktopPlatformModule.h"
 #include "Editor.h"
@@ -17,6 +19,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "HAL/FileManager.h"
+#include "IContentBrowserDataModule.h"
 #include "IDetailsView.h"
 #include "Misc/FileHelper.h"
 #include "Misc/MessageDialog.h"
@@ -1092,6 +1095,34 @@ void KzScriptImport::RegisterMenus()
 				FSlateIcon(),
 				FUIAction(FExecuteAction::CreateLambda([FolderImports = MoveTemp(FolderImports)] { Reimport(FolderImports); })));
 		}
+	}));
+
+	// Right-click on empty space and the Add button. A folder's own New submenu is left out: its context menu already imports into it.
+	FToolMenuSection& AddNewSection = UToolMenus::Get()->ExtendMenu(TEXT("ContentBrowser.AddNewContextMenu"))->AddSection(TEXT("KzDialogueScript"), LOCTEXT("DialogueSection", "Dialogue"));
+	AddNewSection.AddDynamicEntry(TEXT("ImportFountainScript"), FNewToolMenuSectionDelegate::CreateLambda([](FToolMenuSection& InSection)
+	{
+		const UContentBrowserDataMenuContext_AddNewMenu* Context = InSection.FindContext<UContentBrowserDataMenuContext_AddNewMenu>();
+		if (!Context || !Context->bCanBeModified || !Context->bContainsValidPackagePath || Context->SelectedPaths.Num() != 1
+			|| Context->OwnerDomain == EContentBrowserDataMenuContext_AddNewMenuDomain::PathView)
+		{
+			return;
+		}
+		FName Folder;
+		if (IContentBrowserDataModule::Get().GetSubsystem()->TryConvertVirtualPath(Context->SelectedPaths[0], Folder) != EContentBrowserPathType::Internal) { return; }
+
+		InSection.AddMenuEntry(
+			TEXT("ImportFountainScript"),
+			LOCTEXT("ImportScript", "Import Fountain Script..."),
+			LOCTEXT("ImportScriptHereTip", "Create or update one dialogue per '##' section of a Fountain script in a folder here named after the script, in a folder per '#' section. Unknown characters ask for their speaker; a preview lists every change before applying it."),
+			FSlateIcon(),
+			FUIAction(FExecuteAction::CreateLambda([Folder = Folder.ToString()]
+			{
+				FString File;
+				if (PickScript(LOCTEXT("PickScript", "Import Fountain Script"), File))
+				{
+					KzScriptImport::Import(File, Folder / FolderName(FPaths::GetBaseFilename(File)));
+				}
+			})));
 	}));
 
 	FToolMenuSection& AssetSection = UToolMenus::Get()->ExtendMenu(TEXT("ContentBrowser.AssetContextMenu.KzDialogueAsset"))->AddSection(TEXT("KzDialogueScript"), LOCTEXT("ScriptSection", "Script"));

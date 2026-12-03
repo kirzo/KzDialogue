@@ -45,6 +45,7 @@ public class KzDialogueEditor : ModuleRules
 				"GraphEditor",
 				"ToolMenus",
 				"ContentBrowser",
+				"ContentBrowserData",
 				"DesktopPlatform",
 				"Localization",
 				"LocalizationCommandletExecution",
