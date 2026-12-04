@@ -9,6 +9,7 @@ namespace Kz::Tags::Dialogue
 	UE_DEFINE_GAMEPLAY_TAG(MainChannel, "Dialogue.Channel.Main");
 	UE_DEFINE_GAMEPLAY_TAG(BarkChannel, "Dialogue.Channel.Bark");
 	UE_DEFINE_GAMEPLAY_TAG(SystemChannel, "Dialogue.Channel.System");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Speaking, "Dialogue.Speaking", "On a speaker while its line's audio plays.");
 }
 
 UKzDialogueSettings::UKzDialogueSettings()

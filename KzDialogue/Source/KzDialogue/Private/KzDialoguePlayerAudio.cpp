@@ -210,11 +210,13 @@ void UKzDialoguePlayer::HandleAudioEnvelope(const USoundWave* PlayingSoundWave, 
 
 void UKzDialoguePlayer::UpdateSpeakingLevel(float DeltaTime)
 {
-	// No live audio -> let the jaw fall shut.
-	if (!EnvelopeBoundAudio.IsValid() || !EnvelopeBoundAudio->IsPlaying())
+	// No live audio -> let the jaw fall shut, and the speaker is no longer speaking.
+	const bool bVoicing = EnvelopeBoundAudio.IsValid() && EnvelopeBoundAudio->IsPlaying();
+	if (!bVoicing)
 	{
 		EnvelopeTarget = 0.0f;
 	}
+	SetVoicedSpeaker(bVoicing ? SpeakingSpeaker.Get() : nullptr);
 
 	// Rising uses a CONSTANT rate so the first open from 0 ramps instead of snapping: FInterpTo is exponential
 	// and takes a huge proportional bite when the gap is big (0 -> high). Falling keeps the eased close.
@@ -232,6 +234,25 @@ void UKzDialoguePlayer::UpdateSpeakingLevel(float DeltaTime)
 			Speaker->SetSpeakingLevel(SpeakingLevel);
 		}
 	}
+}
+
+void UKzDialoguePlayer::SetVoicedSpeaker(UKzDialogueSpeakerComponent* Speaker)
+{
+	if (Speaker == VoicedSpeaker.Get())
+	{
+		return;
+	}
+
+	const FGameplayTagContainer Speaking(Kz::Tags::Dialogue::Speaking);
+	if (UKzDialogueSpeakerComponent* Old = VoicedSpeaker.Get())
+	{
+		Old->RemoveDialogueTags(Speaking);
+	}
+	if (Speaker)
+	{
+		Speaker->AddDialogueTags(Speaking);
+	}
+	VoicedSpeaker = Speaker;
 }
 
 void UKzDialoguePlayer::ResolveSpeakingSpeaker()

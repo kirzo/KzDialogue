@@ -44,6 +44,7 @@ void UKzDialoguePlayer::BeginDestroy()
 		Speaker->SetSpeakingLevel(0.0f);
 	}
 	SpeakingSpeaker = nullptr;
+	SetVoicedSpeaker(nullptr);
 	ClearTimer(LineTimerHandle);
 	ClearTimer(LineStartDelayTimerHandle);
 	ClearTimer(ViewWatchdogHandle);
@@ -922,6 +923,10 @@ bool UKzDialoguePlayer::IsTickable() const
 	if (SpeakingLevel > UE_KINDA_SMALL_NUMBER)
 	{
 		return true; // keep ticking to release the jaw toward 0
+	}
+	if (VoicedSpeaker.IsValid())
+	{
+		return true; // a tick to see the audio ended and take Dialogue.Speaking away
 	}
 	// Live audio drives the mouth in any phase (it starts while the line fades in); the timeline only runs in LinePlaying.
 	return !bPaused && (IsValid(ActiveAudio) || (IsTimelineRunning() && ActiveNotifies.Num() > 0));

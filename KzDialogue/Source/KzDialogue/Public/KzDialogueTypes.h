@@ -39,6 +39,9 @@ namespace Kz::Tags::Dialogue
 	KZDIALOGUE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(MainChannel);
 	KZDIALOGUE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(BarkChannel);
 	KZDIALOGUE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SystemChannel);
+
+	/** On a speaker while its line's audio plays. */
+	KZDIALOGUE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Speaking);
 }
 
 /**

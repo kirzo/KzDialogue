@@ -431,6 +431,7 @@ private:
 	void UnbindAudioEnvelope();
 	void UpdateSpeakingLevel(float DeltaTime);
 	void ResolveSpeakingSpeaker();
+	void SetVoicedSpeaker(UKzDialogueSpeakerComponent* Speaker);
 	void ResolveLineFormatArguments();
 
 	UFUNCTION()
@@ -473,6 +474,9 @@ private:
 
 	/** Speaker component of the current line; the player routes SpeakingLevel to it so it's gated per speaker (shared channels). */
 	TWeakObjectPtr<UKzDialogueSpeakerComponent> SpeakingSpeaker;
+
+	/** The speaker this player gave Dialogue.Speaking, while its line's audio plays. */
+	TWeakObjectPtr<UKzDialogueSpeakerComponent> VoicedSpeaker;
 
 	/** Effective speaking tuning for the current line: speaker override else project defaults. Resolved per line. */
 	FKzSpeakingLevelSettings ActiveSpeakingSettings;
