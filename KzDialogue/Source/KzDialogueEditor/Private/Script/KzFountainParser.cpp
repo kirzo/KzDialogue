@@ -202,7 +202,7 @@ TArray<FKzFountainSection> KzFountain::Parse(const FString& Script, const FStrin
 		if (bInBlock && !bCue && !Content.StartsWith(TEXT("#")))
 		{
 			NoteParts.Append(Notes);
-			const FString Text = ExtractDirections(ExtractSpans(Content, TEXT("["), TEXT("]"), NoteParts), NoteParts);
+			const FString Text = ExtractDirections(Content, NoteParts);
 			if (!Text.IsEmpty())
 			{
 				TextParts.Add(StripEmphasis(Text.StartsWith(TEXT("~")) ? Text.RightChop(1).TrimStart() : Text));
@@ -294,7 +294,7 @@ bool FKzFountainParseTest::RunTest(const FString& Parameters)
 		TEXT("# CUTSCENE: THE KING'S END [[asset: DLG_End]]\n\n")
 		TEXT("##EXT. FIELD - DAY\n\nAction /* cut */ here.\n\n")
 		TEXT("MARA (CONT.)\n(dark)\nHello, *{Kirzo}*. [[Pause before.]]\nSecond (beat) line\x2014(sighs)\x2014") TEXT("done (dryly).\n")
-		TEXT("KIRZO\n(scared)\nYes.\n[Insert: close-up.]\n\n")
+		TEXT("KIRZO\n(scared)\n[Gasps.] Yes.\n[[Insert: close-up.]]\n\n")
 		TEXT("GUARDS\n(laughing)\n\n")
 		TEXT("## TOPIC\n\nKIRZO\nIn the topic.\n\n### NOTE\n\nMARA\nStill the topic.\n\n")
 		TEXT("#EMPTY\n\nJust action.\n");
@@ -318,7 +318,7 @@ bool FKzFountainParseTest::RunTest(const FString& Parameters)
 
 	const FKzFountainBlock& Glued = Sections[1].Blocks[1];
 	TestEqual(TEXT("Glued cue"), Glued.Cue, TEXT("KIRZO"));
-	TestEqual(TEXT("Glued text"), Glued.Text, TEXT("Yes."));
+	TestEqual(TEXT("Glued text, brackets kept"), Glued.Text, TEXT("[Gasps.] Yes."));
 	TestEqual(TEXT("Insert note"), Glued.Notes, TEXT("scared; Insert: close-up."));
 	TestTrue(TEXT("Directions only"), Sections[1].Blocks[2].Text.IsEmpty() && Sections[1].Blocks[2].Notes == TEXT("laughing"));
 
