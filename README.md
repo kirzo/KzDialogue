@@ -40,7 +40,7 @@ It comes with a dialogue asset editor with a notify timeline per line, a Sequenc
 
 Integrations with other plugins live in this repository next to KzDialogue, each as its own plugin and disabled by default, so KzDialogue never depends on them. Enable the ones you need in **Edit > Plugins**:
 
-* **KzDialogue - Scriptable Framework Integration** (`KzDialogueScriptable`): requires **[ScriptableFramework](https://github.com/kirzo/ScriptableFramework)**. Adds the *Play Dialogue Line*, *Play Dialogue Asset* and *Play Dialogue Graph* tasks, which finish when what they play ends and stop it when the task is stopped: what an interactable says or plays, as a bubble on a per speaker channel or a conversation.
+* **KzDialogue - Scriptable Framework Integration** (`KzDialogueScriptable`): requires **[ScriptableFramework](https://github.com/kirzo/ScriptableFramework)**. Adds the *Play Dialogue Line*, *Play Dialogue Asset* and *Play Dialogue Graph* tasks, which finish when what they play ends and stop it when the task is stopped: what an interactable says or plays, as a bubble on a per speaker channel or a conversation. The *Stop Dialogue* task ends a channel from outside (Stop, Interrupt or Abort), optionally only what plays at a *Max Priority* or lower: ambient lines cut when a combat starts, while the story plays on.
 
 ---
 
@@ -125,7 +125,7 @@ A line may pick its own channel, explicitly or through a **Sound Class Channels*
 
 The player is a state machine (`Idle`, `Entering`, `LineEntering`, `LinePlaying`, `LineExiting`, `Exiting`, `Paused`):
 
-* **Commands**: `Pause`, `Resume`, `Next`, `Stop` (graceful, with exit animations), `Interrupt` (immediate, short audio fade) and `Abort` (immediate, no fades).
+* **Commands**: `Pause`, `Resume`, `Next`, `Stop` (graceful, with exit animations), `Interrupt` (immediate, short audio fade) and `Abort` (immediate, no fades). On the subsystem, `StopChannel`, `InterruptChannel` and `EndChannel` do it to every channel under a tag and drop what waits for them; `EndChannel` takes the command and a *Max Priority*, so it only ends what plays at that priority or lower.
 * **Events**: `OnDialogueStarted`, `OnDialogueFinished` (with the finish reason), `OnLineStarted`, `OnLineFinished`, `OnPaused` and `OnResumed`, plus `BindOnSpecificLineStarted` / `BindOnSpecificLineFinished` for one line or alias.
 
 ### 🗣️ Speakers, words and named tokens

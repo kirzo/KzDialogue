@@ -722,6 +722,18 @@ enum class EKzDialogueFinishReason : uint8
 	Interrupted
 };
 
+/** How to end a dialogue from outside. */
+UENUM(BlueprintType)
+enum class EKzDialogueStopMode : uint8
+{
+	/** The line and the dialogue play their exit animations. */
+	Stop,
+	/** At once, with a short audio fade so it does not click. */
+	Interrupt,
+	/** At once, without fades. */
+	Abort
+};
+
 /** How a dialogue advances from one line to the next. */
 UENUM(BlueprintType)
 enum class EKzDialogueAdvanceMode : uint8

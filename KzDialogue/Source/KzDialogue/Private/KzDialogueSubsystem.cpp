@@ -1225,15 +1225,34 @@ UKzDialoguePlayer* UKzDialogueSubsystem::PlayLineRefs(const TArray<FKzDialogueLi
 
 void UKzDialogueSubsystem::StopChannel(FGameplayTag InChannel, AActor* Owner)
 {
+	EndChannel(InChannel, EKzDialogueStopMode::Stop, -1, Owner);
+}
+
+void UKzDialogueSubsystem::EndChannel(FGameplayTag InChannel, EKzDialogueStopMode How, int32 MaxPriority, AActor* Owner)
+{
 	TArray<UKzDialoguePlayer*> Matching;
 	GetPlayersInScope(InChannel, Matching);
 	for (UKzDialoguePlayer* Player : Matching)
 	{
 		if (Owner && Player->Owner != ResolveOwner(Player->Channel, Owner)) { continue; }
+		if (MaxPriority >= 0 && (!Player->IsPlaying() || Player->CurrentPriority > MaxPriority)) { continue; }
 
 		// Silencing a channel covers what was waiting for it too; dropped first, so the finish starts nothing.
-		DropQueue(Player, TEXT("the channel was stopped"));
-		Player->Stop();
+		switch (How)
+		{
+		case EKzDialogueStopMode::Stop:
+			DropQueue(Player, TEXT("the channel was stopped"));
+			Player->Stop();
+			break;
+		case EKzDialogueStopMode::Interrupt:
+			DropQueue(Player, TEXT("the channel was interrupted"));
+			Player->Interrupt();
+			break;
+		case EKzDialogueStopMode::Abort:
+			DropQueue(Player, TEXT("the channel was aborted"));
+			Player->Abort();
+			break;
+		}
 	}
 }
 
@@ -1253,15 +1272,7 @@ void UKzDialogueSubsystem::StopAll()
 
 void UKzDialogueSubsystem::InterruptChannel(FGameplayTag InChannel, AActor* Owner)
 {
-	TArray<UKzDialoguePlayer*> Matching;
-	GetPlayersInScope(InChannel, Matching);
-	for (UKzDialoguePlayer* Player : Matching)
-	{
-		if (Owner && Player->Owner != ResolveOwner(Player->Channel, Owner)) { continue; }
-
-		DropQueue(Player, TEXT("the channel was interrupted"));
-		Player->Interrupt();
-	}
+	EndChannel(InChannel, EKzDialogueStopMode::Interrupt, -1, Owner);
 }
 
 void UKzDialogueSubsystem::InterruptAll()

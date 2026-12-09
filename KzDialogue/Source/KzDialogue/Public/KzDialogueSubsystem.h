@@ -316,6 +316,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|Subsystem", meta = (Categories = "Dialogue.Channel", AdvancedDisplay = "Owner"))
 	void InterruptChannel(FGameplayTag InChannel, AActor* Owner = nullptr);
 
+	/**
+	 * End the dialogue on every channel matching the scope as How says, dropping their queued requests. With Max Priority, only
+	 * players playing at that priority or lower, such as ambient lines and not the story. With Owner, only that owner's players.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Dialogue|Subsystem", meta = (Categories = "Dialogue.Channel", AdvancedDisplay = "MaxPriority,Owner"))
+	void EndChannel(FGameplayTag InChannel, EKzDialogueStopMode How, int32 MaxPriority = -1, AActor* Owner = nullptr);
+
 	/** Interrupt all channels and drop every queued request. */
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|Subsystem")
 	void InterruptAll();
