@@ -19,12 +19,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Dialogue", meta = (Categories = "Dialogue.Channel"))
 	FGameplayTag Channel;
 
-	/** On a per speaker or per listener channel, only that actor's player. */
-	UPROPERTY(EditAnywhere, Category = "Dialogue", meta = (ScriptableContext))
-	TObjectPtr<AActor> Owner;
-
 	UPROPERTY(EditAnywhere, Category = "Dialogue")
 	EKzDialogueStopMode How = EKzDialogueStopMode::Stop;
+
+	/** On a per speaker or per listener channel, only that actor's player. Empty ends every owner's. */
+	UPROPERTY(EditAnywhere, Category = "Dialogue", AdvancedDisplay)
+	TObjectPtr<AActor> Owner;
 
 	/** Only what plays at this priority or lower, such as ambient lines and not the story. -1 ends it whatever its priority. */
 	UPROPERTY(EditAnywhere, Category = "Dialogue", AdvancedDisplay, meta = (ClampMin = -1))
