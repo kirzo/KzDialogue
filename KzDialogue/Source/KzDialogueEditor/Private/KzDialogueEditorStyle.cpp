@@ -55,10 +55,10 @@ FKzDialogueEditorStyle::FKzDialogueEditorStyle()
 		Set(*FString::Printf(TEXT("ClassIcon.%s"), Pair[0]), new FSlateVectorImageBrush(EngineAssetIcons / Pair[1] + TEXT(".svg"), IconSize));
 	}
 
-	// KzDialogueScriptable's tasks, from its own Resources: what they play, with Play Level Sequence's play badge
+	// KzDialogueScriptable's tasks, from its own Resources: what they play, with Play Level Sequence's play badge, or a stop badge
 	if (const TSharedPtr<IPlugin> Scriptable = IPluginManager::Get().FindEnabledPlugin(TEXT("KzDialogueScriptable")))
 	{
-		for (const TCHAR* const Task : { TEXT("ScriptableTask_PlayDialogueLine"), TEXT("ScriptableTask_PlayDialogueAsset"), TEXT("ScriptableTask_PlayDialogueGraph") })
+		for (const TCHAR* const Task : { TEXT("ScriptableTask_PlayDialogueLine"), TEXT("ScriptableTask_PlayDialogueAsset"), TEXT("ScriptableTask_PlayDialogueGraph"), TEXT("ScriptableTask_StopDialogue") })
 		{
 			Set(*FString::Printf(TEXT("ClassIcon.%s"), Task), new FSlateVectorImageBrush(Scriptable->GetBaseDir() / TEXT("Resources/Icons") / Task + TEXT(".svg"), IconSize));
 		}
