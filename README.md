@@ -2,55 +2,278 @@
   <img src="https://kirzo.dev/content/images/plugins/KzDialogue_banner.jpg" alt="KzDialogue Banner" width="512">
 </p>
 
+<h1 align="center">KzDialogue</h1>
+
 <p align="center">
-  <img src="https://img.shields.io/badge/Unreal%20Engine-5.7-blue?logo=unrealengine" alt="Unreal Engine 5.7" />
+  <em>A data-driven dialogue and subtitles system for Unreal Engine: voiced lines with notify timelines, branching dialogue graphs, channels and barks, named tokens with gender agreement, Sequencer and screenplay import, and a complete localization toolchain.</em>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Unreal%20Engine-5.9-blue?logo=unrealengine" alt="Unreal Engine 5.9" />
   <img src="https://img.shields.io/badge/language-C%2B%2B20-00599C?logo=c%2B%2B" alt="C++20" />
   <img src="https://img.shields.io/badge/Blueprint-ready-orange" alt="Blueprint ready" />
   <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" />
   <img src="https://img.shields.io/github/stars/kirzo/KzDialogue?style=social" alt="GitHub stars" />
 </p>
 
-**KzDialogue** is a data-driven dialogue and subtitles system for **Unreal Engine 5.7**. Lines, audio, subtitles, cinematics and gameplay events all come from the same authored asset, and the runtime keeps data, playback and presentation apart: any number of views (subtitles, a history log, world-space bubbles) can follow the same player.
+---
 
-It comes with a dialogue asset editor with a notify timeline per line, a Sequencer track, Blueprint nodes with inline line pickers, named tokens with gender agreement, a complete localization toolchain (stable keys, CSV and PO round-trips, coverage, a project dashboard, validators) and console commands for debugging. It ships no content: the subtitle widget is a base class you style yourself.
+## Table of Contents
+
+- [Overview](#overview)
+- [Plugins & Modules](#plugins--modules)
+- [Feature Tour](#feature-tour)
+  - [Dialogue Assets & Lines](#dialogue-assets--lines)
+  - [Channels & Players](#channels--players)
+  - [Speakers & Named Tokens](#speakers--named-tokens)
+  - [Subtitles](#subtitles)
+  - [Notify Timelines](#notify-timelines)
+  - [Barks](#barks)
+  - [Dialogue Graphs & Choices](#dialogue-graphs--choices)
+  - [Memory & Saves](#memory--saves)
+  - [Networking](#networking)
+  - [Sequencer](#sequencer)
+  - [Fountain Script Import](#fountain-script-import)
+  - [Localization](#localization)
+  - [Validation](#validation)
+  - [Debugging](#debugging)
+  - [Editor Tooling](#editor-tooling)
+  - [Extension Points](#extension-points)
+  - [Scriptable Framework Integration](#scriptable-framework-integration)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Getting Started](#getting-started)
+  - [1. Check the Channels](#1-check-the-channels)
+  - [2. Create a Speaker](#2-create-a-speaker)
+  - [3. Create a Dialogue](#3-create-a-dialogue)
+  - [4. Create the Subtitle Widget](#4-create-the-subtitle-widget)
+  - [5. Play It](#5-play-it)
+  - [6. Give the Speaker a Body](#6-give-the-speaker-a-body)
+- [Notes and Caveats](#notes-and-caveats)
+- [Repository Layout](#repository-layout)
+- [Related Projects](#related-projects)
+- [Contributing](#contributing)
+- [License](#license)
+- [Author](#author)
 
 ---
 
-## ⚠️ Requirements
+## Overview
 
-* **Unreal Engine 5.7.**
-* **[KzLib](https://github.com/kirzo/KzLib)**: shared utilities, editor widgets and the asset validation base.
+**KzDialogue** is an open-source dialogue and subtitles system for **Unreal Engine 5.9**. Lines, audio, subtitles, cinematics and gameplay events all come from the same authored asset, and the runtime keeps data, playback and presentation apart: any number of views (subtitles, a history log, world-space bubbles, a choice box) can follow the same player.
 
-## 📦 Installation
+Two ideas run through all of it:
 
-1. Create a `Plugins` folder in your project root if there is none.
-2. Clone or download this repository and KzLib into it:
+- **Stable ids everywhere.** Every line, alias, graph node and option keeps its id across reorders, renames and edits, so Blueprint nodes, Sequencer sections, save data and translations keep pointing at the right thing.
+- **Playback waits for its views.** A player only drives timing, audio and events; widgets claim the phases they animate and answer when they finish, so presentation never fights with playback.
 
-   ```
-   YourProject/
-   └── Plugins/
-       ├── KzDialogue/
-       └── KzLib/
-   ```
-3. Regenerate the project files and build, or open the `.uproject` and let the editor build the modules.
-4. Check that both plugins are enabled in **Edit > Plugins**.
-5. C++ projects only: add `"KzDialogue"` (and `"GameplayTags"` if you use channel tags in code) to your module's `PublicDependencyModuleNames`.
-
-### Optional Integrations
-
-Integrations with other plugins live in this repository next to KzDialogue, each as its own plugin and disabled by default, so KzDialogue never depends on them. Enable the ones you need in **Edit > Plugins**:
-
-* **KzDialogue - Scriptable Framework Integration** (`KzDialogueScriptable`): requires **[ScriptableFramework](https://github.com/kirzo/ScriptableFramework)**. Adds the *Play Dialogue Line*, *Play Dialogue Asset* and *Play Dialogue Graph* tasks, which finish when what they play ends and stop it when the task is stopped: what an interactable says or plays, as a bubble on a per speaker channel or a conversation. The *Stop Dialogue* task ends a channel from outside (Stop, Interrupt or Abort), optionally only what plays at a *Max Priority* or lower: ambient lines cut when a combat starts, while the story plays on.
+It ships no content: the subtitle and choice widgets are base classes you style yourself.
 
 ---
 
-## 🚀 Quick Start
+## Plugins & Modules
+
+The repository holds **two plugins**. The integration sits next to the core plugin, in its own `.uplugin` and disabled by default, so KzDialogue never depends on it.
+
+| Plugin | Modules | Enabled by default | Purpose |
+| :--- | :--- | :---: | :--- |
+| **`KzDialogue`** | `KzDialogue` (Runtime), `KzDialogueUncooked` (UncookedOnly), `KzDialogueEditor` (Editor) | Yes | The dialogue system. Needs KzLib. |
+| **`KzDialogueScriptable`** (*KzDialogue - Scriptable Framework Integration*) | `KzDialogueScriptable` (Runtime) | No | Dialogue tasks for ScriptableFramework. Needs [ScriptableFramework](https://github.com/kirzo/ScriptableFramework). |
+
+Inside the core plugin:
+
+- **`KzDialogue`** (Runtime): assets, players, channels, subtitles, notifies, barks, dialogue graphs, memory, named tokens, networking, the Sequencer track and the debug tools.
+- **`KzDialogueUncooked`** (UncookedOnly): the Blueprint nodes with inline line pickers (*Play Dialogue Line*, *Make Dialogue Line Ref*, *Make Dialogue Line List*) and the async dialogue nodes.
+- **`KzDialogueEditor`** (Editor): asset editors and factories, details customizations, the notify timeline editor, the Dialogue Dashboard, the localization tools, the Fountain importer, validators and the Sequencer track editor. Never enters cooked builds.
+
+---
+
+## Feature Tour
+
+### Dialogue Assets & Lines
+
+- **`UKzDialogueAsset`** (*Dialogue* asset): an ordered list of lines and aliases, with the asset's channel, priority, interruptibility, tags and advance mode.
+- **`FKzDialogueLine`**: a speaker and a localizable text (tokens allowed); audio with a start delay and an optional in/out range inside the wave; a *Line Start Delay*; *Duration* and *Duration Mode* (`Auto`, `Override`, `ExtendAudio`); spatialization (*2D* or *Attached To Speaker*) and what its audio does when the next line comes; an optional channel; tags merged with the asset's (`LineHasTag`); translator notes, a character limit and a notify timeline.
+- **Timing**: in `Auto` a line lasts its Duration, else its audio, else the time reading it takes at the culture's *Reading Speed* (characters per second, per culture, never under *Min Reading Duration*). The player's own reading speed option scales it (*Set Dialogue Reading Speed Scale*).
+- **Aliases** (`FKzDialogueAlias`): named groups of interchangeable lines of one speaker. Each play picks one by *Selection Mode* (`Random`, `RandomNoRepeat`, `ShuffleBag`, `Sequential`) and honours its *Cooldown*. Anything that plays a line can play an alias.
+- **Line refs** (`FKzDialogueLineRef`: an asset plus a line or alias) and **line lists** (`FKzDialogueLineList`: an asset plus several ids) are the Blueprint-friendly way to point at content. *Make Dialogue Line Ref* and *Make Dialogue Line List* have pickers on the node.
+- **Advance Mode**: lines advance on their own by default; `Manual`, on the asset or the play call, holds each line until `Next`, as in an RPG.
+
+### Channels & Players
+
+- **`UKzDialogueSubsystem`** (world subsystem) owns the players (`UKzDialoguePlayer`) and arbitrates requests by priority: the call's, then the asset's, then the channel's. A request with an equal or higher priority takes the channel, unless the channel or the playing dialogue refuses interruption.
+- **Channels** are gameplay tags under `Dialogue.Channel`, declared in **Project Settings → Plugins → KzDialogue** (`FKzDialogueChannelDefinition`). A child tag such as `Dialogue.Channel.Bark.Guard` uses its nearest declared parent's definition.
+- **Scope**: `Global` (one player for the world), `PerSpeaker` (one per speaking actor, so NPCs bark without cutting each other) or `PerListener` (one per local player, so each player has their own conversation), with a *Max Concurrent* limit of owners.
+- **Busy policy**: what a refused request does, `Reject`, `Queue` (with a maximum length and a timeout) or `Replace` (only the newest waits). `GetLastPlayResult` says why a request did not play.
+- **Channel resolution**: the call's channel, then the line's, then a **Sound Class Channels** mapping in the settings, then the asset's, then the project default. When an asset's lines land on different channels, a `UKzDialogueAssetSession` plays them as consecutive runs and reports one finish for the whole asset.
+- **Player states**: `Idle`, `Entering`, `LineEntering`, `LinePlaying`, `LineExiting`, `Waiting`, `Exiting` and `Paused`.
+- **Commands**: `Pause`, `Resume`, `Next`, `Stop` (graceful, with exit animations), `Interrupt` (at once, short audio fade) and `Abort` (at once, no fades). On the subsystem, `StopChannel`, `InterruptChannel` and `EndChannel` do it to every channel under a tag and drop what waits for them; `EndChannel` takes a *Max Priority*, so it only ends what plays at that priority or lower.
+- **Events**: `OnDialogueStarted`, `OnDialogueFinished` (with the finish reason), `OnLineStarted`, `OnLineFinished`, `OnPaused` and `OnResumed`, plus `BindOnSpecificLineStarted` / `BindOnSpecificLineFinished` for one line or alias.
+- **Blueprint**: *Play Dialogue Asset*, *Play Dialogue Line* (a line picked on the node), *Play Dialogue Line Ref*, *Play Dialogue Line List* and *Play Dialogue Line Refs*, with async versions that fire *Finished* or *Cancelled*.
+
+### Speakers & Named Tokens
+
+- **`UKzSpeakerAsset`** (*Dialogue Speaker*): a character's localized name, either a plain *Display Name* or structured parts (given, family, second family, honorific, qualifier, nickname) composed by a per-culture format (`{Family} {Given}{Honorific}` for Japanese), plus a gender, an optional subtitle color and *Script Names* for the script importer. The default name leaves the family name out: "Dr. Kirzo", with `{Kirzo:fullname}` for "Dr. Kirzo van Dijk".
+- **`UKzWordAsset`** (*Word*): shared vocabulary with gender forms, such as honorifics or titles.
+- **Named tokens**: any text can name a speaker or word by its *Token*. `{Kirzo}` renders the default name, `{Kirzo:given}` or `{Kirzo:nick}` a specific part. A name that starts a sentence gets a capital letter (*Capitalize Arguments At Sentence Start*).
+- **Runtime overrides** live in **`UKzNamedTokenSubsystem`** (game instance, survives level travel): *Set Named Token Part* and *Set Named Token Gender* for a player-chosen name, with a snapshot for save games.
+- **Other arguments**: *Register Text Argument Resolver* fills `{PlayerName}`-style arguments for every line, and *Set Line Text Argument* / *Set Line Number Argument* fill them for one play.
+- **`FKzTokenText`** gives the same token editor to any text outside dialogue, such as UI or item names. Resolve it with *Resolve Token Text*.
+
+**Gender agreement.** A player-chosen character's gender is unknown when the text is translated, so the translation carries every form and the token picks one:
+
+- Source: `{player} is exhausted.`
+- Spanish: `{player} está {player:gender}|gender(agotado, agotada, agotade).`
+
+`{player:gender}` prints nothing: it feeds the speaker's gender, or its runtime override, to the ICU `|gender(masculine, feminine, neuter)` syntax. English needs none of it: it lives only in translations.
+
+### Subtitles
+
+- **`UKzSubtitleWidget`** renders any number of channels from one widget. *Get View For Channel* returns the texts and animations for a channel and owner (`FKzSubtitleChannelView`); a channel without a view can instead get a row per talking player (`UKzSubtitleRow`) in a *Stack Panel*, so several characters talking at once all show.
+- **Mute Rules** hide some channels while another plays, such as barks while the main conversation runs. **Set Owner Filter** keeps a widget to one actor's players, for a bubble above an NPC.
+- **Speaker Formatting Rules** add affixes such as `Kirzo:`, per culture if needed. **Can Show Line** filters lines; by default it hides lines without text.
+- **Subtitle profile** (*Set Subtitle Profile* / *Get Subtitle Profile*): the player's options, subtitles and closed captions on or off, speaker names, text scale and background opacity. Every subtitle widget applies it live, and it is saved in GameUserSettings' ini. Its defaults are *Default Subtitle Profile* in the project settings; only the options the player changes are saved, so a new default reaches the rest.
+- **Closed captions**: a channel flagged *Closed Captions* follows the profile's captions option instead of the subtitles one.
+- Right-to-left cultures mirror the layout automatically.
+
+### Notify Timelines
+
+Each line can carry a timeline of notifies (`UKzDialogueTimeline`), edited in the line's details with audio preview and the waveform. Events are timed in seconds, as a fraction of the line (*Relative*), or anchored to a cue point in the wave (*Audio Marker*), so they follow each language's recording.
+
+- **Point notifies** (`UKzDialogueNotify`) fire once; **state notifies** (`UKzDialogueNotifyState`) pair a begin and an end even when the line is cut short.
+- **Built-in**: *Play Montage*, *Play Animation*, *Play Sound*, *Camera Shake*, *Force Feedback* and *Set Tag*, with state versions of the montage, the animation and the tag.
+- **Your own**: Blueprint or C++ children of `UKzDialogueNotify` (`Notify`) or `UKzDialogueNotifyState` (`NotifyBegin`, `NotifyTick`, `NotifyEnd`).
+
+### Barks
+
+- **`UKzBarkComponent`** (*Kz Bark*): points its *Bark* at a line or, better, an alias, and barks every *Min Interval* to *Max Interval* seconds on its channel. It keeps going after a bark is interrupted; `StartBarking`, `StopBarking`, `PauseBarking`, `ResumeBarking` and `BarkNow` control it.
+- **Rules** skip a bark that would not make sense now: *Probability*, *Max Listener Distance*, *Require Recently Rendered* and *Skip While Speaker Talking*.
+- On a `PerSpeaker` channel each barker plays on its own actor's player.
+
+### Dialogue Graphs & Choices
+
+- **`UKzDialogueGraph`** (*Dialogue Graph*, on KzLib's graph framework): a play walks nodes from an entry. **Nodes**: *Entry*, *Line*, *Dialogue Asset*, *Choice*, *Branch*, *Random*, *Event*, *Action*, *Wait*, *Sequence*, *Sub Graph* and *Exit*, plus KzLib's *Go To* and *Label*. Every step has an *Only If* condition. New Line nodes write their lines to the graph's *Lines* asset, so audio, timelines and localization work as everywhere else.
+- **Playing**: *Play Dialogue Graph* (async), *Start Dialogue Graph*, or *Create Dialogue Graph* to bind events before `Start`. A play (`UKzDialogueGraphInstance`) ends through the Exit it reached, whose name gameplay receives; *Event* nodes fire `OnEvent` and the subsystem's `OnDialogueGraphEvent`.
+- **Conditions**: *Fact*, *Line Seen*, *Visited*, *Instigator Tags*, *Chance*, *Group* and *Blueprint*. **Actions**: *Add Fact*, *Set Fact*, *Remove Fact* and *Blueprint*.
+- **Choice**: options with a condition (shown disabled or hidden when it fails), a *Default* and *Tags* saying what kind of option each is, an optional *Time Limit* with a *Timeout* output, and an *Idle Line* said while the options wait. An option leading back to the Choice makes a menu of topics.
+- **Dialogue Asset** presents every line of an asset in order, as Line nodes one after another would. Dropping a dialogue asset on the graph makes one; dropping another graph makes a Sub Graph.
+- **Sequence** plays a Level Sequence with the bindings it has in its level: in *Wait* mode the conversation goes on when it ends, in *Background* mode at once, looping if asked. It starts at its beginning, at a marker or where it was left (*Resume*), can end at a marker, fades through black, and *Over Shown* plays a sequence over the one shown without replacing it.
+- **Random** picks by weight; with *No Repeat* it never takes the output it took last time in the play.
+- **Skip** jumps to the next Choice, the next Sequence in Wait mode or the end, behind a fade of *Skip Fade Time*. Lines go by unshown but count as seen, and Events and Actions still run, with *Is Skipping* for listeners; *On Skipped* fires as a Skip starts.
+- **`UKzDialogueChoiceListener`**: the options of a player's conversations for any widget or actor, without a widget of its own: *Create Dialogue Choice Listener* or *Listen To Dialogue Graph*, then *On Show Options*, *Choose Option*, *Next*, *Skip* and *Get Time Left*.
+- **`UKzChoiceWidget`**: shows the options of its channels, a row (`UKzChoiceOption`) each, navigated with *Previous Option*, *Next Option*, *Navigate Option* (the nearest row on screen in a direction) and *Accept*. Rows go in *Options Panel*, or wherever *Get Panel For Option* says, and know whether their option was chosen before in this play or ever, to style it.
+
+### Memory & Saves
+
+- **`UKzDialogueMemorySubsystem`** (game instance): which lines were presented and how often (*Has Seen Dialogue Line*, *Get Dialogue Line Seen Count*), what each alias remembers between picks, and which nodes and options each graph's plays went through. It joins the save by itself as a KzLib save participant; *Get Dialogue Memory* and *Apply Dialogue Memory* handle it by hand.
+- **Facts** live in KzLib's `UKzFactSubsystem`; the graph's fact conditions and actions read and write them there.
+- **A graph play saved halfway**: `GetState` returns an `FKzDialogueGraphState` for the save game, and *Resume Dialogue Graph* picks it up at the same node after *Apply Dialogue Memory*.
+
+### Networking
+
+- Works in listen and dedicated server games with the same nodes: the server decides (which requests play, which alias line, timing, graph branches), and every machine shows the line in its own language with its own localized audio. A play started on a client stays on that client.
+- **`AKzDialogueNetActor`**, spawned by the subsystem on a server, carries the global and per speaker channels to every client. **`UKzDialogueNetComponent`**, added to every player controller on a server, carries that player's per listener channels to them only, and sends their *Next*, chosen options and finished view phases to the server.
+- Notifies choose where they run (`WhereShown`, `Everywhere` or `ServerOnly`), and bark components whether the server barks for everyone (`Shared`) or each machine on its own (`PerMachine`).
+
+### Sequencer
+
+1. In a Level Sequence, **+ Track → Dialogue Track**, and set the track's **Dialogue Asset** and **Channel** in the details panel.
+2. **+ Section** picks a line from a searchable list; right-click the track, **Add All Lines**, to lay out the lines not on it yet one after another from the playhead.
+3. The section's length is the line's time on screen. **Suppress Audio** leaves the audio to the sequence's own tracks.
+
+### Fountain Script Import
+
+Write the conversations as a [Fountain](https://fountain.io) screenplay and import it: right-click a content folder, **Import Fountain Script...**, or **Import Fountain Folder...** for a whole folder of scripts.
+
+- Each `##` section with dialogue becomes a dialogue asset named `DLG_` plus its title, in a folder named after its `#` section; `[[asset: DLG_Name]]` pins another name.
+- A character name is a speaker's *Token* in uppercase, or one of its *Script Names*; extensions such as `(CONT.)` or `(V.O.)` are ignored. When no speaker matches, a dialog creates one, uses an existing one, imports the lines as narration or skips them.
+- Parentheticals and `[[notes]]` go to the line's translator notes. Scene headings, action, transitions, the title page and `/* boneyard */` are ignored.
+- A preview lists every change before anything is applied. **Reimport Script** and **Reimport Fountain Folder** update the dialogues from the same file or folder: an edited line keeps its id, audio and timing and its voice-over shows as outdated, removed lines go only after the preview lists them, and a dialogue whose section moved moves with it. The script only owns each line's speaker, text and notes; everything else is edited in Unreal and survives reimports.
+
+### Localization
+
+Every text gets a stable key derived from its asset and line, so translations survive reordering, renaming and duplication. The tools work from the asset editor's **Localization** tab, the project-wide **Dialogue Dashboard** (**Tools** menu) and the dialogue assets' context menu:
+
+- **Coverage** per culture: text, localized audio and pending words, with each line's state.
+- **Round-trips**: CSV and PO export and import with translator context (speaker, notes, character limit, audio); rows whose source changed after the export are skipped; corrections to the source text made in a CSV come back as **Source fixes**.
+- **Inline editing** of translations, **Merge Identical Texts** into one translation or make them non-localizable, and **pseudo-localization** for overflow and font testing.
+- **Voice-over tracking**: a line whose text changed after its take was recorded is flagged until the take is re-recorded or accepted.
+- **Localized audio** uses the engine's `L10N/<culture>` folders; *Localize Audio* opts a line out.
+
+### Validation
+
+The validators run on save, through **Validate Assets** and in CI:
+
+- **Lines**: empty lines, broken audio, audio ranges outside the wave, duplicate ids, and takes recorded against an older text.
+- **Aliases**: empty, with missing lines, with mismatched speakers, or with duplicate names.
+- **Timelines**: events without a notify or a time, point notifies past the line's end, and notifies missing their montage, sound or other setting.
+- **Localization**: texts off their stable key, stale translations, character limits, placeholder mismatches, and unknown tokens or parts.
+- **Named assets**: tokens claimed twice, and asset ids shared by files copied outside the editor.
+- **References**: line refs, line lists and Sequencer sections anywhere that name a line, alias or asset that is gone.
+- **Graphs**: a missing Entry, duplicate entry names, a Sub Graph of itself, and a cinematic whose Dialogue Track shares the graph's channel.
+
+### Debugging
+
+- `Kz.Dialogue.Debug 1` shows an overlay with every channel and speaker; `2` shows the history of requests, queue events and endings, so "why didn't this line play" has an answer.
+- **Console commands**: `Kz.Dialogue.Play <AssetPath> [Channel]`, `Kz.Dialogue.Stop`, `Kz.Dialogue.Next`, `Kz.Dialogue.Pause`, `Kz.Dialogue.Resume`, `Kz.Dialogue.Abort`, `Kz.Dialogue.Interrupt`, `Kz.Dialogue.SetSpeed`, `Kz.Dialogue.ListChannels`, `Kz.Dialogue.ListSpeakers`, `Kz.Dialogue.Status`, `Kz.Dialogue.History`, `Kz.Dialogue.ResetAliasState` and `Kz.Dialogue.ResetAliasStates`.
+- `Kz.Dialogue.MarkMissingTranslations` (on by default, not in shipping builds) prefixes texts with no translation for the active culture with `[!]`.
+
+### Editor Tooling
+
+- **Content Browser**, under **KzLib → Dialogues**: *Dialogue*, *Dialogue Graph*, *Dialogue Speaker* and *Word*.
+- **Dialogue editor**: KzLib's array asset editor with **Lines**, **Aliases** and **Localization** tabs, line audition and the notify timeline.
+- **Graph editor**: nodes show their lines, options and conditions in their body; double-clicking a node opens its line, dialogue asset, sub graph or sequence.
+- **Token text editor** with a token picker, for line texts and every `FKzTokenText`.
+
+### Extension Points
+
+- **Views**: subclass `UKzSubtitleWidget`, or bind any object to a player's `OnRequest*` events, call `ClaimViewResponse()` when you need time, and answer with the matching `Notify*Finished()`.
+- **Providers**: subclass `UKzDialogueProvider` (`HasNext`, `Advance`) to feed lines from your own source, and play it with the subsystem's `Play`.
+- **Notifies**: Blueprint or C++ children of `UKzDialogueNotify` and `UKzDialogueNotifyState`.
+- **Graph logic**: `UKzDialogueBlueprintCondition` (`IsMet`) and `UKzDialogueBlueprintAction` (`Execute`), used through the graph's *Blueprint* condition and action.
+- **Text arguments**: resolvers registered on `UKzNamedTokenSubsystem`.
+
+### Scriptable Framework Integration
+
+`KzDialogueScriptable` adds dialogue tasks to [ScriptableFramework](https://github.com/kirzo/ScriptableFramework):
+
+- **Play Dialogue Line**, **Play Dialogue Asset** and **Play Dialogue Graph** finish when what they play ends and stop it when the task is stopped: what an interactable says or plays, as a bubble on a per speaker channel or a conversation.
+- **Stop Dialogue** ends a channel from outside (`Stop`, `Interrupt` or `Abort`), optionally only what plays at a *Max Priority* or lower: ambient lines cut when a combat starts, while the story plays on.
+
+---
+
+## Requirements
+
+- **Unreal Engine 5.9** with a C++-enabled project. The `5.7` branch keeps the version for 5.7.
+- **KzDialogue** needs **[KzLib](https://github.com/kirzo/KzLib)**.
+- **KzDialogueScriptable** (optional) needs **KzDialogue** and **[ScriptableFramework](https://github.com/kirzo/ScriptableFramework)**.
+
+---
+
+## Installation
+
+```bash
+cd <YourProject>/Plugins
+git clone https://github.com/kirzo/KzLib.git
+git clone https://github.com/kirzo/KzDialogue.git
+
+# Only for the Scriptable Framework integration
+git clone https://github.com/kirzo/ScriptableFramework.git
+```
+
+1. Right-click your `.uproject` → **Generate Visual Studio project files**.
+2. Build and launch. KzDialogue is enabled by default; enable **KzDialogue - Scriptable Framework Integration** in **Edit → Plugins** if you need it.
+3. To use the C++ types from your game module, add `"KzDialogue"` to your `*.Build.cs` dependencies (and `"GameplayTags"` if you use channel tags in code). Pure Blueprint usage needs no module changes.
+
+---
+
+## Getting Started
 
 From an empty project to a subtitled line on screen, all in Blueprint.
 
-### 1. Check the channels
+### 1. Check the Channels
 
-**Project Settings > Plugins > KzDialogue** already declares three channels:
+**Project Settings → Plugins → KzDialogue** already declares three channels, all `Global`:
 
 | Channel | Default priority | Interruptible |
 |---|---|---|
@@ -58,17 +281,17 @@ From an empty project to a subtitled line on screen, all in Blueprint.
 | `Dialogue.Channel.Bark` | 10 | Yes |
 | `Dialogue.Channel.System` | 500 | No |
 
-`Dialogue.Channel.Main` is the default channel. Each channel has its own player, so a bark and a conversation can run at the same time. A child tag such as `Dialogue.Channel.Bark.Guard` is a channel of its own that uses its parent's definition.
+`Dialogue.Channel.Main` is the default channel. Each channel has its own player, so a bark and a conversation can run at the same time. Set a channel's **Scope** to `PerSpeaker` or `PerListener` when several NPCs or local players should each have their own.
 
-### 2. Create a speaker
+### 2. Create a Speaker
 
-In the Content Browser: **Add > KzLib > Dialogues > Dialogue Speaker**. Fill in **Display Name**, or the structured **Given Name**, **Family Name** and **Honorific** parts. Set a **Token** such as `Kirzo` if lines should be able to name this character as `{Kirzo}`.
+In the Content Browser: **Add → KzLib → Dialogues → Dialogue Speaker**. Fill in **Display Name**, or the structured **Given Name**, **Family Name** and **Honorific** parts. Set a **Token** such as `Kirzo` if lines should be able to name this character as `{Kirzo}`.
 
-### 3. Create a dialogue
+### 3. Create a Dialogue
 
-**Add > KzLib > Dialogues > Dialogue**. Open it and add lines in the **Lines** tab: pick the **Speaker**, write the **Text**, and set an **Audio** asset if the line is voiced. A line without audio lasts its **Duration**, or 2.5 seconds by default.
+**Add → KzLib → Dialogues → Dialogue**. Open it and add lines in the **Lines** tab: pick the **Speaker**, write the **Text**, and set an **Audio** asset if the line is voiced. A line without audio or Duration stays up as long as reading it takes.
 
-### 4. Create the subtitle widget
+### 4. Create the Subtitle Widget
 
 1. Create a Widget Blueprint with **Kz Subtitle Widget** as its parent class.
 2. Add two **Text Block**s, one for the speaker name and one for the text. Animations are optional: one for the dialogue entering, one for it leaving, and one in and one out for each line.
@@ -76,14 +299,14 @@ In the Content Browser: **Add > KzLib > Dialogues > Dialogue Speaker**. Fill in 
 4. In **Class Defaults**, set **Listened Channels** to `Dialogue.Channel` (every channel) or to the ones this widget shows.
 5. Create the widget and **Add to Viewport**, for example from your HUD or player controller's **BeginPlay**.
 
-A view without animations makes the player skip those phases. When a view has animations, the player waits for them, so never hide the widget with **Collapsed** visibility mid-dialogue; use **Set View Enabled** instead. For the player's "subtitles off" option, use the subtitle profile (see Subtitles below).
+A view without animations makes the player skip those phases; with animations, the player waits for them.
 
-### 5. Play it
+### 5. Play It
 
 Call **Play Dialogue Asset** from any Blueprint with your asset. Leave the channel empty to use the asset's own, then the project default.
 
-* **Play Dialogue Asset (Async)** waits for the dialogue and fires **Finished** or **Cancelled**.
-* **Play Dialogue Line** plays a single line, picked from a dropdown on the node.
+- **Play Dialogue Asset (Async)** waits for the dialogue and fires **Finished** or **Cancelled**.
+- **Play Dialogue Line** plays a single line, picked from a dropdown on the node.
 
 From C++:
 
@@ -93,168 +316,97 @@ From C++:
 UKzDialogueFunctionLibrary::PlayDialogueAsset(this, DialogueAsset, FGameplayTag());
 ```
 
-### 6. Give the speaker a body (optional)
+### 6. Give the Speaker a Body
 
-Add a **Kz Dialogue Speaker** component to the character and set its **Speaker** to the same speaker asset. Line audio then plays attached to that actor, the default spatialization, and the component exposes a speaking level (`GetSpeakingLevel`, `OnSpeakingLevelChanged`) to drive mouth animation.
-
----
-
-## 🌟 Core Concepts
-
-### 🗂️ Dialogue assets and lines
-
-`UKzDialogueAsset` holds an ordered list of lines. Every line has a stable `LineId`, kept across reorders and edits, so Sequencer sections, Blueprint nodes and save data keep pointing at it. A line carries:
-
-* **Speaker** and **Text**. The text is a localizable `FText` and may use tokens (see below).
-* **Audio**, with a start delay and an optional in/out range inside the wave.
-* **Duration** and **Duration Mode**: follow the audio (`Auto`), a fixed time (`Override`), or the audio plus extra time (`ExtendAudio`).
-* **Tags**, merged with the asset's own tags, which views can filter on (`LineHasTag`).
-* An optional per-line channel, translator notes, a character limit and a notify timeline.
-
-**Aliases** are named groups of interchangeable lines. Each play picks one by the alias's **Selection Mode** (`Random`, `RandomNoRepeat`, `ShuffleBag`, `Sequential`) and honours its **Cooldown**. Anything that plays a line can play an alias.
-
-**Line refs** (`FKzDialogueLineRef`: an asset plus a line or alias) and **line lists** (`FKzDialogueLineList`: an asset plus several ids) are the Blueprint-friendly way to point at content. **Make Dialogue Line Ref** and **Make Dialogue Line List** have pickers on the node.
-
-A dialogue advances on its own by default. Set **Advance Mode** to `Manual` on the asset or the play call to hold each line until `Next()` is called on the player, as in an RPG.
-
-### 🎚️ Channels, players and sessions
-
-`UKzDialogueSubsystem` (a world subsystem) owns one `UKzDialoguePlayer` per channel and arbitrates requests by priority. A request with an equal or higher priority takes the channel, unless the channel or the playing dialogue refuses interruption. The priority comes from the call, then the asset, then the channel definition.
-
-A line may pick its own channel, explicitly or through a **Sound Class Channels** mapping in the project settings. When an asset's lines land on different channels, a `UKzDialogueAssetSession` plays them as consecutive runs and reports one finish for the whole asset.
-
-The player is a state machine (`Idle`, `Entering`, `LineEntering`, `LinePlaying`, `LineExiting`, `Exiting`, `Paused`):
-
-* **Commands**: `Pause`, `Resume`, `Next`, `Stop` (graceful, with exit animations), `Interrupt` (immediate, short audio fade) and `Abort` (immediate, no fades). On the subsystem, `StopChannel`, `InterruptChannel` and `EndChannel` do it to every channel under a tag and drop what waits for them; `EndChannel` takes the command and a *Max Priority*, so it only ends what plays at that priority or lower.
-* **Events**: `OnDialogueStarted`, `OnDialogueFinished` (with the finish reason), `OnLineStarted`, `OnLineFinished`, `OnPaused` and `OnResumed`, plus `BindOnSpecificLineStarted` / `BindOnSpecificLineFinished` for one line or alias.
-
-### 🗣️ Speakers, words and named tokens
-
-* **Speaker assets** (`UKzSpeakerAsset`) hold a character's localized name: a plain display name, or structured parts composed by a per-culture format (`{Family} {Given}{Honorific}` for Japanese, for example), plus a gender. The default name, shown above subtitles, leaves the family name out: "Dr. Kirzo", with `{Kirzo:fullname}` for "Dr. Kirzo van Dijk". A speaker component can wear extra personas, for a character whose name is not known yet.
-* **Word assets** (`UKzWordAsset`) are shared vocabulary with gender forms, such as honorifics or titles.
-* **Named tokens** let any text name them: `{Kirzo}` renders the default name, `{Kirzo:given}` or `{Kirzo:nick}` a specific part. In a translation, `{Kirzo:gender}` feeds the ICU `|gender(...)` syntax so the sentence agrees with the character. A name that starts a sentence gets a capital letter: with `{Kirzo:family}` rendering "van Dijk", `{Kirzo:family} said it.` shows "Van Dijk said it." (**Capitalize Arguments At Sentence Start** in the project settings; an ellipsis does not end a sentence).
-* **Runtime overrides** live in `UKzNamedTokenSubsystem` (game instance, survives level travel): **Set Named Token Part** and **Set Named Token Gender** for a player-chosen name, with a snapshot for save games.
-* **Other arguments**: **Register Text Argument Resolver** fills `{PlayerName}`-style arguments for every line, and **Set Line Text Argument** / **Set Line Number Argument** fill them for one play.
-* **`FKzTokenText`** gives the same token editor to any text outside dialogue, such as UI or item names. Resolve it with **Resolve Token Text**.
-
-#### Gender agreement
-
-A player-chosen character's gender is unknown when the text is translated, so the translation carries every form and the token picks one:
-
-* Source: `{player} is exhausted.`
-* Spanish: `{player} está {player:gender}|gender(agotado, agotada, agotade).`
-
-`{player}` prints the name. `{player:gender}` prints nothing: it is the speaker asset's gender, or its runtime override. `|gender(masculine, feminine, neuter)` prints the form that agrees; the third one covers Unspecified and works for articles and pronouns too. English needs none of it: it lives only in translations.
-
-### 💬 Subtitles
-
-`UKzSubtitleWidget` renders any number of channels from one widget, each with its own view.
-
-* **Mute Rules** hide some channels while another plays, for example barks while the main conversation runs.
-* **Speaker Formatting Rules** add affixes such as `Kirzo:`, per culture if needed.
-* **Can Show Line** filters lines. By default it hides lines without text; override it to filter by tag, for example.
-* The player's options go in the **subtitle profile** (**Set Subtitle Profile** / **Get Subtitle Profile**): subtitles and closed captions on or off, speaker names, text scale and background opacity. Every subtitle widget applies it live, and it is saved in GameUserSettings' ini, so the next session starts with it. Its defaults are **Default Subtitle Profile** in the KzDialogue project settings; only the options the player changes are saved, so a new default reaches the rest.
-* Right-to-left cultures mirror the layout automatically.
-
-To build a view from scratch, bind to the player's `OnRequest*` events, call `ClaimViewResponse()` when you need time, and answer with the matching `Notify*Finished()`.
-
-### ⏱️ Notify timelines
-
-Each line can carry a timeline of notifies, edited in the line's details with audio preview and the waveform. Events are timed in seconds, as a fraction of the line, or anchored to a cue point in the wave, so they follow each language's recording.
-
-* **Point notifies** fire once.
-* **State notifies** pair a begin and an end even when the line is cut short.
-* **Built-in notifies**: Play Montage, Play Animation, Play Sound, Camera Shake, Force Feedback and Set Tag, with state versions of the montage and the animation.
-* **Your own**: make a Blueprint child of **Kz Dialogue Notify** (`Notify`) or **Kz Dialogue Notify State** (`NotifyBegin`, `NotifyTick`, `NotifyEnd`).
-
-### 📢 Barks
-
-Add a **Kz Bark** component to an actor and point its **Bark** at a line or, better, an alias. It barks every **Min Interval** to **Max Interval** seconds on its channel, and keeps going after a bark is interrupted. Control it with `StartBarking`, `StopBarking`, `PauseBarking`, `ResumeBarking` and `BarkNow`.
-
-### 🔀 Dialogue graphs and choices
-
-A **Dialogue Graph** walks nodes from an entry: **Line**, **Dialogue Asset**, **Choice**, **Branch**, **Random**, **Event**, **Action**, **Wait**, **Sequence**, **Sub Graph** and **Exit**. Start it with **Start Dialogue Graph**; it ends through the Exit it reached, whose name gameplay receives.
-
-* A **Dialogue Asset** presents every line of an asset in order, each with its own timing (**Line Start Delay**, **Duration**, **Audio Start Delay**), as Line nodes one after another would, and goes on after the last. Dropping a dialogue asset on the graph makes one; double-clicking it opens the asset.
-* A **Sequence** plays a Level Sequence, such as a cinematic, with the bindings it has in its level. In **Wait** mode the conversation goes on when it ends; in **Background** mode it goes on at once, with the sequence behind it, **Loop**ing if asked. It starts at its beginning, at a **Start Marker**, or where this play left it (**Resume**), and an **End Marker** ends it early. One plays at a time: the next replaces it, the end of the conversation stops it, and one that ends holds its last frame until then. **Fade In** and **Fade Out** go through black; zero cuts. Lines inside a cinematic go on its Dialogue Track, on a channel of their own so they don't clash with the conversation's; a validator warns when the track is on the graph's channel.
-  * **Over Shown** plays a sequence over the one shown instead of replacing it, the shown one going on under it: a sequence without a camera that only times lines or animations, such as a topic over a looping shot. It stops when it ends or when another Sequence node plays, and has no fades. A validator warns when it has Camera Cuts of its own.
-  * A **Resume** of the sequence shown while it still plays lets it go on, so a **Go To** back to a loop neither restarts it nor fades it in again.
-* A **Random** with **No Repeat** never takes the output it took last time in the play, for variations such as several cinematics of one loop.
-
-* A **Choice** offers options, each with its condition, a **Default** to mark first and **Tags** saying what kind of option it is (one that moves the story on, one that leaves), and goes on through the one chosen. An option leading back to the Choice makes a menu of topics. Its **Idle Line**, a line or an alias, is said while the options wait (after **Idle Delay**, then every **Idle Interval**); the options stay, choosing cuts it short, and unlike the line before the Choice it leaves the screen when it ends.
-* `KzChoiceWidget` shows the options of its channels, a row (`KzChoiceOption`) each, navigated with **Previous Option**, **Next Option** and **Accept**, or with **Navigate Option**, which moves to the nearest row on screen in a direction. The rows go in **OptionsPanel**; override **Get Panel For Option** to lay them out apart, such as a cross with one panel per place. Each row gets its option with its Tags and whether it was chosen before, in this play (`bVisited`) or ever (`bEverVisited`), to style it. A row's **Chosen Animation** plays when it is chosen, and the conversation goes on when it ends.
-* **Skip** jumps to the next Choice, the next Sequence in Wait mode, or the end, behind a fade to black of **Skip Fade Time** (project settings; zero cuts). The sequence playing stops: the one over the shown sequence when there is one, which keeps the shown one going. Lines go by unshown but count as seen, Waits do not wait, Sequences in Background mode still start, and Events and Actions still run, with **Is Skipping** for listeners to cut short what they start. **On Skipped** (on the play, and **On Dialogue Graph Skipped** on the subsystem) fires as a Skip starts, to cut what is already running, such as a cinematic an Event started.
-
-### 🎞️ Sequencer
-
-1. In a Level Sequence, **+ Track > Dialogue Track**.
-2. Set the track's **Dialogue Asset** and **Channel** in the details panel.
-3. Use **+ Section** on the track to pick a line from a searchable list, or right-click the track, **Add All Lines**, to lay out the lines not on it yet one after another from the playhead.
-4. The section's length is the line's time on screen. **Suppress Audio** leaves the audio to the sequence's own tracks.
-
-### 📝 Importing scripts
-
-Write the conversations as a [Fountain](https://fountain.io) screenplay and import it: right-click a content folder, **Import Fountain Script...** The same entry on the empty space of a folder, or under **Add**, imports it into a new folder there named after the script. A whole folder of scripts goes in at once with **Import Fountain Folder...**: each script lands in a folder named after its file, and one preview lists them all.
-
-* Each `##` section with dialogue becomes a dialogue asset named `DLG_` plus its title in PascalCase, in a folder named after the `#` section it is in, as written (`# 02_Village` and `## MEETING - THE KING'S ROAD` give `02_Village/DLG_MeetingTheKingsRoad`). `###` and deeper headings are free for notes: their dialogue stays in the `##` above. Dialogue right under a `#`, before its first `##`, becomes an asset named after the `#`, and the preview warns about it. Dialogue before the first section goes to an asset named after the file. `[[asset: DLG_Name]]` inside the section pins another name. A heading that is a scene heading (`##EXT. FOREST - DAY`) is not a section.
-* A character name is a speaker's **Token** in uppercase. Spaces and extensions such as `(CONT.)` or `(V.O.)` are ignored, so `OLD GUARD` finds `OldGuard`. A speaker's **Script Names** add other character names for it, such as a title or a nickname (`THE STRANGER` for `Kirzo`). Names spoken inside a line are tokens too: `{Kirzo}`, `{Kirzo:given}`. A character name glued to the dialogue before it, without the blank line, still starts a new block when a parenthetical follows it or the script already used it.
-* When no speaker matches a character, a dialog creates its speaker (name parts, gender, folder), uses an existing one (the character name joins its Script Names, so the next import finds it), imports its lines as narration or skips them.
-* Parentheticals, also inside a line (`It was HIM. (emphatic) HIM.`), and `[[notes]]` go to the line's **Translator Notes**. Single brackets inside dialogue are text and show as written (`[Laughing.]`); an insert shot goes after a blank line, or as a `[[note]]` inside the dialogue. A block with directions only becomes a line without text: subtitles skip it, and it can still hold audio or a pause.
-* Scene headings, action, transitions, the title page and `/* boneyard */` are ignored.
-
-A preview lists every change before anything is applied. **Reimport Script** (right-click the dialogues) updates them from the same file, or from the same folder for a folder import; **Reimport Fountain Folder** on any of its folders does the same. Unchanged lines stay as they are; an edited line keeps its id, audio and timing, and its voice-over shows as outdated; removed lines go only after the preview lists them. A section that left the script is reported, never deleted. The script only owns each line's speaker, text and notes: everything else is edited in Unreal and survives reimports. A folder holds one import: importing another file or folder into it, such as a cut version of the script, updates the dialogues already there by section, then by name. A dialogue whose section moved to another `#` or file moves with it, as a content browser move does: it is saved in its new place, its references are fixed up and the folders it leaves empty are deleted. Renaming a `##` title makes a new dialogue unless its asset is renamed first. When the file or folder is not where it was, the editor asks for it.
-
-### 🌍 Localization
-
-Every text gets a stable key derived from its asset and line, so translations survive reordering, renaming and duplication. Setup:
-
-1. In the **Localization Dashboard**, create a target named `Game` (or set **Localization Target Name** in the plugin settings) with **Gather from Packages** over your content and the cultures you need.
-2. Run **Gather Text**.
-
-The tools then work from the asset editor's **Localization** tab, the project-wide **Dialogue Dashboard** (in the **Tools** menu) and the dialogue assets' Content Browser context menu:
-
-* **Coverage** per culture: text, localized audio and pending words, with each line's state.
-* **Round-trips**:
-  * CSV and PO export and import, with translator context (speaker, notes, character limit, audio).
-  * Drift detection: rows whose source changed after the export are skipped.
-  * Source fixes: corrections to the original text made in the spreadsheet are imported back.
-* **Inline editing**: translations written in place.
-* **Identical texts**: merge them into one translation, or mark them non-localizable.
-* **Pseudo-localization**, for overflow and font testing.
-* **Voice-over tracking**: a line whose text changed after its take was recorded is flagged.
-* **Localized audio** uses the engine's `L10N/<culture>` folders. **Localize Audio** opts a line out.
-
-### ✅ Validation
-
-The plugin's validators run when you save, through **Validate Assets** and in CI. They check:
-
-* Lines: empty lines, broken audio, audio ranges outside the wave, duplicate ids, and takes recorded against an older text.
-* Aliases: empty, with missing lines, with mismatched speakers, or with duplicate names.
-* Timelines: events without a notify or a time, point notifies past the line's end, and notifies missing their montage, sound or other setting.
-* Localization: texts off their stable key, stale translations, character limits, placeholder mismatches, and unknown tokens or parts.
-* Named assets: tokens claimed twice, and asset ids shared by files copied outside the editor.
-
-### 🐞 Debugging
-
-* `Kz.Dialogue.Debug 1` shows an overlay with every channel's state.
-* Console commands: `Kz.Dialogue.Play <AssetPath> [Channel]`, `Kz.Dialogue.Stop`, `Kz.Dialogue.Next`, `Kz.Dialogue.Pause`, `Kz.Dialogue.Resume`, `Kz.Dialogue.Abort`, `Kz.Dialogue.Interrupt`, `Kz.Dialogue.SetSpeed`, `Kz.Dialogue.ListChannels`, `Kz.Dialogue.ListSpeakers`, `Kz.Dialogue.Status` and `Kz.Dialogue.ResetAliasStates`.
+Add a **Kz Dialogue Speaker** component to the character and set its **Speaker** to the same speaker asset. Line audio then plays attached to that actor (at its **Audio Attach Point**, such as a head socket), the default spatialization. The component exposes a speaking level (`GetSpeakingLevel`, `OnSpeakingLevelChanged`) to drive mouth animation, and carries the `Dialogue.Speaking` tag while its line's audio plays.
 
 ---
 
-## 🧩 Extension Points
+## Notes and Caveats
 
-* **Views**: subclass `UKzSubtitleWidget`, or write any object that binds to a player's events (see Subtitles).
-* **Providers**: subclass `UKzDialogueProvider` (`HasNext`, `Advance`) to feed lines from a branching graph or generated content, and play it with the subsystem's `Play`.
-* **Notifies**: Blueprint or C++ children of `UKzDialogueNotify` and `UKzDialogueNotifyState`.
-* **Text arguments**: resolvers registered on `UKzNamedTokenSubsystem`.
+- **Never hide a subtitle widget with Collapsed mid-dialogue**: a collapsed widget never finishes its animations and the player waits for them. Use **Set View Enabled** instead, and the subtitle profile for the player's "subtitles off" option.
+- **Speaker and word assets always cook.** The plugin's `Config/Game.ini` adds Asset Manager rules for them, because tokens name them in text without any package reference.
+- **Dialogue assets cook when something references them**, such as a Blueprint, a level or a sequence. If you only play them by path, add a `PrimaryAssetTypesToScan` rule for the `KzDialogue` type.
+- **Facts moved to KzLib**: the dialogue memory's own fact functions are deprecated; use the Kz Fact Subsystem.
 
-## 📦 Cooking
+---
 
-* **Speaker and word assets always cook.** The plugin's `Config/Game.ini` adds an Asset Manager rule for them, because tokens name them in text without any package reference.
-* **Dialogue assets cook when something references them**, such as a Blueprint, a level or a sequence. If you only play them by path, add a `PrimaryAssetTypesToScan` rule for the `KzDialogue` type.
+## Repository Layout
+
+```
+KzDialogue/                              # Repo root
+├── KzDialogue/                          # Core plugin
+│   ├── KzDialogue.uplugin
+│   ├── Config/                          # Asset Manager rules for speaker and word assets
+│   ├── Resources/                       # Plugin icon, class and node icons
+│   └── Source/
+│       ├── KzDialogue/                  # Runtime module
+│       │   ├── Public/
+│       │   │   ├── KzDialogueAsset.h            # Dialogue asset
+│       │   │   ├── KzDialogueTypes.h            # Lines, aliases, line refs, channels, states
+│       │   │   ├── KzDialogueSubsystem.h        # Players, channels, priorities, queues
+│       │   │   ├── KzDialoguePlayer.h           # Playback state machine
+│       │   │   ├── KzDialogueAssetSession.h / KzDialogueProvider.h
+│       │   │   ├── KzDialogueFunctionLibrary.h / KzDialogueAsyncActions.h
+│       │   │   ├── KzSpeakerAsset.h / KzWordAsset.h / KzNamedAsset.h / KzTokenText.h
+│       │   │   ├── KzNamedTokenSubsystem.h      # Token overrides and text argument resolvers
+│       │   │   ├── KzDialogueMemorySubsystem.h  # Seen lines, alias picks, graph visits
+│       │   │   ├── KzSubtitleWidget.h           # Subtitle views, rows and profile
+│       │   │   ├── KzDialogueTimeline.h / KzDialogueNotify.h / KzDialogueBuiltinNotifies.h
+│       │   │   ├── KzBarkComponent.h / KzDialogueSpeakerComponent.h
+│       │   │   ├── Graph/                       # Dialogue graph, nodes, conditions, plays, choices
+│       │   │   ├── Net/                         # Net actor, net component, replicated types
+│       │   │   ├── Sequencer/                   # Dialogue track and section
+│       │   │   ├── Settings/                    # Project settings
+│       │   │   └── Debug/                       # Overlay and console commands
+│       │   └── Private/
+│       ├── KzDialogueUncooked/          # Blueprint nodes with line pickers, async nodes
+│       └── KzDialogueEditor/            # Asset editors, dashboard, localization, Fountain import, validators
+├── KzDialogueScriptable/                # Scriptable Framework integration plugin
+│   ├── KzDialogueScriptable.uplugin
+│   ├── Resources/                       # Plugin and task icons
+│   └── Source/KzDialogueScriptable/     # Play Dialogue Line / Asset / Graph and Stop Dialogue tasks
+├── LICENSE                              # MIT
+└── README.md
+```
+
+---
+
+## Related Projects
+
+- **[KzLib](https://github.com/kirzo/KzLib)**: the utility library KzDialogue builds on: asset editors, the graph framework, validation, facts and saves.
+- **[ScriptableFramework](https://github.com/kirzo/ScriptableFramework)**: the data-driven actions and conditions the Scriptable Framework integration adds dialogue tasks to.
+- **[KzUI](https://github.com/kirzo/KzUI)**: UMG framework from the same family; its navigation can drive the choice widget's rows.
+- **[KzGameplay](https://github.com/kirzo/KzGameplay)**: gameplay framework from the same family; its save subsystem keeps the dialogue memory, a KzLib save participant, with the rest of the game.
+
+---
+
+## Contributing
+
+Contributions are welcome! If you'd like to help:
+
+1. Fork the repository.
+2. Create a feature branch: `git checkout -b feature/my-feature`.
+3. Commit with clear messages and follow the existing code style (Unreal/Epic C++ conventions).
+4. Open a Pull Request describing **what** changed and **why**.
+
+For larger changes please open an issue first so we can align on direction before you invest time in the implementation.
 
 ---
 
 ## License
 
-Released under the [MIT License](LICENSE).
+KzDialogue is released under the **MIT License**. See [LICENSE](LICENSE) for the full text.
+
+You are free to use it in commercial and non-commercial projects.
+
+---
+
+## Author
+
+Built and maintained by **[Kirzo](https://kirzo.dev/)**.
+
+- 🌐 Website: [kirzo.dev](https://kirzo.dev/)
+- 🐙 GitHub: [@kirzo](https://github.com/kirzo)
+
+If KzDialogue helps your project, consider giving the repository a ⭐. It really helps visibility.
