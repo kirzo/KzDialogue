@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/TimerHandle.h"
 #include "GameplayTagContainer.h"
 #include "KzDialogueProvider.h"
 #include "KzDialogueTypes.h"

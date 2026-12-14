@@ -844,7 +844,7 @@ namespace
 void UKzDialogueValidator_DanglingLineRefs::Validate_Implementation(const UObject* Asset, TArray<FKzValidationIssue>& OutIssues) const
 {
 	TArray<UObject*> Objects;
-	GetObjectsWithPackage(Asset->GetPackage(), Objects, /*bIncludeNestedObjects=*/true);
+	GetObjectsWithPackage(Asset->GetPackage(), Objects, EGetObjectsFlags::IncludeNestedObjects);
 
 	// A Blueprint repeats its defaults in copies (CDOs of compile-only classes): one issue per reference.
 	TSet<FString> Reported;

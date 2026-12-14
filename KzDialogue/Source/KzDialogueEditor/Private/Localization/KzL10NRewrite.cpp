@@ -181,7 +181,7 @@ namespace
 				// Rows of data tables are raw struct memory and graph pins are not reflected
 				// properties, so both get their own passes next to the object property walk.
 				TArray<UObject*> Objects;
-				GetObjectsWithPackage(Package, Objects, /*bIncludeNestedObjects=*/true);
+				GetObjectsWithPackage(Package, Objects, EGetObjectsFlags::IncludeNestedObjects);
 
 				// Levels saved as one file per actor keep each actor in its own package, so
 				// the package walk cannot see them. Loading a non-partitioned level pulls its
@@ -196,7 +196,7 @@ namespace
 							if (Actor && Actor->IsPackageExternal())
 							{
 								Objects.Add(Actor);
-								GetObjectsWithOuter(Actor, Objects, /*bIncludeNestedObjects=*/true);
+								GetObjectsWithOuter(Actor, Objects, EGetObjectsFlags::IncludeNestedObjects);
 							}
 						}
 					}
