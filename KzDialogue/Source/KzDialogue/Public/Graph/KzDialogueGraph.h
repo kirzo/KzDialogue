@@ -45,7 +45,7 @@ public:
 #endif
 
 #if WITH_EDITORONLY_DATA
-	/** The dialogue asset new Line nodes write their lines to. */
+	/** Optional. The dialogue asset nodes without one of their own pick and add lines from. */
 	UPROPERTY(EditAnywhere, Category = "Dialogue Graph")
 	TSoftObjectPtr<UKzDialogueAsset> Lines;
 #endif
