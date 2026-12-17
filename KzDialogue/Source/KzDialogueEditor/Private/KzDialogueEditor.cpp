@@ -35,6 +35,9 @@
 #include "Script/KzScriptImport.h"
 #include "KzDialogueK2Nodes.h"
 
+#include "Factories/KzDialogueAssetFactory.h"
+
+#include "AssetToolsModule.h"
 #include "EdGraphUtilities.h"
 #include "Editor.h"
 #include "ISequencerModule.h"
@@ -42,13 +45,70 @@
 #include "MessageLogModule.h"
 #include "Widgets/Input/SButton.h"
 #include "Sequencer/KzDialogueTrackEditor.h"
+#include "Misc/PackageName.h"
+#include "ScopedTransaction.h"
 #include "Subsystems/AssetEditorSubsystem.h"
+#include "Toolkits/AssetEditorToolkitMenuContext.h"
 #include "ToolMenus.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "WorkspaceMenuStructure.h"
 #include "WorkspaceMenuStructureModule.h"
 
 #define LOCTEXT_NAMESPACE "FKzDialogueEditorModule"
+
+namespace
+{
+	/** Makes <Graph>_Lines next to the graph and sets it as the graph's Lines. */
+	void CreateLinesAsset(TWeakObjectPtr<UKzDialogueGraph> WeakGraph)
+	{
+		UKzDialogueGraph* Graph = WeakGraph.Get();
+		if (!Graph || !Graph->Lines.IsNull()) { return; }
+
+		IAssetTools& AssetTools = FAssetToolsModule::GetModule().Get();
+		const FString Path = FPackageName::GetLongPackagePath(Graph->GetPackage()->GetName());
+		FString PackageName;
+		FString AssetName;
+		AssetTools.CreateUniqueAssetName(Path / (Graph->GetName() + TEXT("_Lines")), FString(), PackageName, AssetName);
+		UKzDialogueAsset* Lines = Cast<UKzDialogueAsset>(AssetTools.CreateAsset(AssetName, Path, UKzDialogueAsset::StaticClass(), NewObject<UKzDialogueAssetFactory>()));
+		if (!Lines) { return; }
+
+		const FScopedTransaction Transaction(LOCTEXT("CreateLinesTransaction", "Create Lines Asset"));
+		Graph->Modify();
+		Graph->Lines = Lines;
+		Graph->PostEditChange();
+	}
+
+	/** Only on dialogue graphs: every kind of graph shares the graph editor. */
+	void RegisterGraphToolbar()
+	{
+		FToolMenuOwnerScoped OwnerScoped(TEXT("KzDialogueEditor"));
+
+		FToolMenuSection& Section = UToolMenus::Get()->ExtendMenu(TEXT("AssetEditor.KzGraphEditor.ToolBar"))->AddSection(TEXT("KzDialogueLines"));
+		Section.AddDynamicEntry(TEXT("CreateLines"), FNewToolMenuSectionDelegate::CreateLambda([](FToolMenuSection& InSection)
+		{
+			const UAssetEditorToolkitMenuContext* Context = InSection.FindContext<UAssetEditorToolkitMenuContext>();
+			const TArray<UObject*> Edited = Context ? Context->GetEditingObjects() : TArray<UObject*>();
+			const TWeakObjectPtr<UKzDialogueGraph> Graph = Edited.Num() == 1 ? Cast<UKzDialogueGraph>(Edited[0]) : nullptr;
+			if (!Graph.IsValid()) { return; }
+
+			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
+				TEXT("CreateLines"),
+				FUIAction(
+					FExecuteAction::CreateStatic(&CreateLinesAsset, Graph),
+					FCanExecuteAction::CreateLambda([Graph]() { return Graph.IsValid() && Graph->Lines.IsNull(); })),
+				LOCTEXT("CreateLines", "Create Lines"),
+				TAttribute<FText>::CreateLambda([Graph]()
+				{
+					if (Graph.IsValid() && !Graph->Lines.IsNull())
+					{
+						return FText::Format(LOCTEXT("CreateLinesSetTip", "The graph already has a lines asset: {0}. Clear Lines to create another."), FText::FromString(Graph->Lines.GetAssetName()));
+					}
+					return LOCTEXT("CreateLinesTip", "Create a dialogue asset next to the graph, named after it, and set it as the graph's Lines: the asset its nodes pick and add lines from.");
+				}),
+				FSlateIcon(FKzDialogueEditorStyle::Get().GetStyleSetName(), "Kz.Dialogue.CreateLines")));
+		}));
+	}
+}
 
 void FKzDialogueEditorModule::OnStartupModule()
 {
@@ -133,6 +193,7 @@ void FKzDialogueEditorModule::OnStartupModule()
 
 	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateStatic(&KzDialogueL10N::RegisterMenus));
 	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateStatic(&KzScriptImport::RegisterMenus));
+	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateStatic(&RegisterGraphToolbar));
 
 	// Token renames refactor the lines and archives that reference the old token.
 	NamedTokenRenamedHandle = UKzNamedAsset::OnTokenRenamed.AddStatic(&KzDialogueL10N::RenameNamedTokenReferences);

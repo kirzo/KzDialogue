@@ -76,6 +76,7 @@ FKzDialogueEditorStyle::FKzDialogueEditorStyle()
 	Set("Kz.Dialogue.Node.Asset", new FSlateVectorImageBrush(Icon(TEXT("DialogueAsset")), IconSize));
 
 	Set("Kz.Dialogue.Icon", new FSlateVectorImageBrush(Icon(TEXT("DialogueAsset")), IconSize));
+	Set("Kz.Dialogue.CreateLines", new FSlateVectorImageBrush(Icon(TEXT("CreateLines")), FVector2D(20.f, 20.f)));
 	Set("Kz.Dialogue.SpeakerIcon", new FSlateVectorImageBrush(Icon(TEXT("SpeakerAsset")), IconSize));
 	Set("Kz.Dialogue.Condition.Chance", new FSlateVectorImageBrush(Icon(TEXT("ConditionChance")), IconSize));
 }
