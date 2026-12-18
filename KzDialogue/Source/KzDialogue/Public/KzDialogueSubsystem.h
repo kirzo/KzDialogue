@@ -395,6 +395,14 @@ private:
 	/** What each player plays, by history label, for its ending and for the rejections it causes. */
 	TMap<const UKzDialoguePlayer*, FString> PlayingRequests;
 
+	/** The channels' Facts While Playing this machine holds now. */
+	FGameplayTagContainer PlayingFacts;
+	bool bApplyingPlayingFacts = false;
+	bool bPlayingFactsDirty = false;
+
+	/** Holds the Facts While Playing of what plays now and drops the rest. */
+	void ApplyPlayingFacts();
+
 	TArray<FKzDialogueHistoryEntry> History;
 
 	void AddHistory(FGameplayTag Channel, const FString& Owner, int32 Priority, const FString& Request, const FString& Outcome);

@@ -665,6 +665,18 @@ struct FKzDialogueChannelDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Channel")
 	bool bClosedCaptions = false;
 
+	/**
+	 * Facts held while a dialogue at Facts Min Priority or above plays on the channel, such as a story conversation keeping the
+	 * objects around quiet: one count, however many play. Each machine holds them for the dialogues it plays itself, not for its
+	 * copies of the server's. Put them under the Transient Fact Roots, so a save never finds them.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Channel|Facts")
+	FGameplayTagContainer FactsWhilePlaying;
+
+	/** Lowest priority of a dialogue that holds Facts While Playing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Channel|Facts")
+	int32 FactsMinPriority = 0;
+
 	/** What happens to a request the channel refuses: dropped, queued, or kept as the only one waiting. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Channel|Queue")
 	EKzChannelBusyPolicy BusyPolicy = EKzChannelBusyPolicy::Reject;

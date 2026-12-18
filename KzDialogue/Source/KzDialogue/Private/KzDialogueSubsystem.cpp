@@ -15,6 +15,7 @@
 #include "KzDialogueSpeakerComponent.h"
 #include "Net/KzDialogueNetActor.h"
 #include "Net/KzDialogueNetComponent.h"
+#include "Facts/KzFactSubsystem.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
@@ -78,6 +79,7 @@ void UKzDialogueSubsystem::Deinitialize()
 	InterruptAll();
 	Players.Reset();
 	GraphInstances.Reset();
+	ApplyPlayingFacts();
 	Super::Deinitialize();
 }
 
@@ -747,7 +749,55 @@ UKzDialoguePlayer* UKzDialogueSubsystem::Record(EKzDialoguePlayResult Result, UK
 	AddHistory(PendingRequest.Channel, PendingRequest.Owner, PendingRequest.Priority, PendingRequest.Request, Outcome);
 	if (Result == EKzDialoguePlayResult::Started) { PlayingRequests.Add(Player, PendingRequest.Request); }
 
+	ApplyPlayingFacts();
 	return bPlays ? Player : nullptr;
+}
+
+void UKzDialogueSubsystem::ApplyPlayingFacts()
+{
+	// A fact's watchers may play or end dialogues: those calls only ask for another pass.
+	if (bApplyingPlayingFacts)
+	{
+		bPlayingFactsDirty = true;
+		return;
+	}
+
+	UKzFactSubsystem* Facts = UKzFactSubsystem::Get(this);
+	if (!Facts)
+	{
+		return;
+	}
+
+	TGuardValue<bool> Applying(bApplyingPlayingFacts, true);
+	do
+	{
+		bPlayingFactsDirty = false;
+
+		FGameplayTagContainer Wanted;
+		for (const UKzDialoguePlayer* Player : Players)
+		{
+			if (IsValid(Player) && !Player->IsProxy() && Player->IsPlaying())
+			{
+				const FKzDialogueChannelDefinition* ChannelDef = UKzDialogueSettings::Get()->FindChannel(Player->Channel);
+				if (ChannelDef && Player->CurrentPriority >= ChannelDef->FactsMinPriority)
+				{
+					Wanted.AppendTags(ChannelDef->FactsWhilePlaying);
+				}
+			}
+		}
+
+		const FGameplayTagContainer Held = PlayingFacts;
+		PlayingFacts = Wanted;
+		for (const FGameplayTag& Fact : Held)
+		{
+			if (!Wanted.HasTagExact(Fact)) { Facts->AddFact(Fact, -1, this); }
+		}
+		for (const FGameplayTag& Fact : Wanted)
+		{
+			if (!Held.HasTagExact(Fact)) { Facts->AddFact(Fact, 1, this); }
+		}
+	}
+	while (bPlayingFactsDirty);
 }
 
 UKzDialoguePlayer* UKzDialogueSubsystem::Enqueue(UKzDialoguePlayer& Player, UKzDialogueProvider* Provider, int32 Priority, bool bInterruptible, EKzDialogueAdvanceMode AdvanceMode, const FKzDialogueChannelDefinition* ChannelDef)
@@ -816,6 +866,12 @@ void UKzDialogueSubsystem::HandlePlayerFinished(UKzDialoguePlayer* Player, EKzDi
 			}
 		}
 	}
+
+	// A request ending it to take the player holds the facts as it is recorded, so they don't drop in between.
+	if (PendingRequest.Request.IsEmpty())
+	{
+		ApplyPlayingFacts();
+	}
 }
 
 void UKzDialogueSubsystem::ScheduleQueue(UKzDialoguePlayer* Player)
@@ -866,6 +922,7 @@ void UKzDialogueSubsystem::ProcessQueue(UKzDialoguePlayer* Player)
 		{
 			AddHistory(Player->Channel, DescribeOwner(Player), Entry.Priority, Entry.HistoryLabel, TEXT("Started from the queue"));
 			PlayingRequests.Add(Player, Entry.HistoryLabel);
+			ApplyPlayingFacts();
 		}
 		return;
 	}
