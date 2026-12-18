@@ -209,6 +209,7 @@ public:
 		SLATE_EVENT(FOnZoom, OnZoom)
 		SLATE_EVENT(FOnPan, OnPan)
 		SLATE_EVENT(FOnScrub, OnScrub)
+		SLATE_EVENT(FSimpleDelegate, OnScrubEnd)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -233,6 +234,7 @@ private:
 	FOnZoom OnZoom;
 	FOnPan OnPan;
 	FOnScrub OnScrub;
+	FSimpleDelegate OnScrubEnd;
 	TAttribute<float> Playhead;
 	bool bPanning = false;
 	bool bScrubbing = false;

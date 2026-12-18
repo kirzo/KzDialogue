@@ -51,6 +51,7 @@ public class KzDialogueEditor : ModuleRules
 				"LocalizationCommandletExecution",
 				"MessageLog",
 				"WorkspaceMenuStructure",
+				"AudioMixer",
 			});
 	}
 }

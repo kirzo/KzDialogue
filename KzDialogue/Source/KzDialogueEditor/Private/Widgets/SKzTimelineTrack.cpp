@@ -745,6 +745,7 @@ void SKzTimelineRuler::Construct(const FArguments& InArgs)
 	OnZoom = InArgs._OnZoom;
 	OnPan = InArgs._OnPan;
 	OnScrub = InArgs._OnScrub;
+	OnScrubEnd = InArgs._OnScrubEnd;
 	Playhead = InArgs._Playhead;
 	SetClipping(EWidgetClipping::ClipToBounds);
 }
@@ -856,6 +857,7 @@ FReply SKzTimelineRuler::OnMouseButtonUp(const FGeometry& MyGeometry, const FPoi
 	if (bScrubbing && MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
 		bScrubbing = false;
+		OnScrubEnd.ExecuteIfBound();
 		return FReply::Handled().ReleaseMouseCapture();
 	}
 	if (bPanning && MouseEvent.GetEffectingButton() == EKeys::MiddleMouseButton)
@@ -869,7 +871,11 @@ FReply SKzTimelineRuler::OnMouseButtonUp(const FGeometry& MyGeometry, const FPoi
 void SKzTimelineRuler::OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent)
 {
 	bPanning = false;
-	bScrubbing = false;
+	if (bScrubbing)
+	{
+		bScrubbing = false;
+		OnScrubEnd.ExecuteIfBound();
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

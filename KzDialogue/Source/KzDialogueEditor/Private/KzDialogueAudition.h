@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 class USoundBase;
+class USoundWave;
 struct FKzDialogueLine;
 
 /**
@@ -15,6 +16,9 @@ namespace KzDialogueAudition
 {
 	/** Plays Sound under Key, replacing the current audition: from Start, cut at End (0 = natural end). */
 	void Play(USoundBase* Sound, const FString& Key, float Start = 0.0f, float End = 0.0f);
+
+	/** Sounds Wave around Time under Key, as Sequencer does under a dragged playhead; each call moves it. Stop ends it. */
+	void Scrub(USoundWave* Wave, const FString& Key, float Time);
 
 	/** Plays the line's audio range exactly as the game would, keyed by its LineId. */
 	void PlayLine(const FKzDialogueLine& Line);

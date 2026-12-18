@@ -14,6 +14,7 @@ class FScopedTransaction;
 class IStructureDetailsView;
 class FStructOnScope;
 class SVerticalBox;
+struct FKzDialogueLine;
 struct FKzDialogueNotifyEvent;
 struct FPropertyChangedEvent;
 struct FKzWaveformPreview;
@@ -125,6 +126,9 @@ private:
 
 	/** Re-reads the line's drawable wave into WaveformPreview (null without one). True when it changed. */
 	bool RefreshWaveformPreview();
+
+	/** The line this timeline belongs to, on its owning asset; null if gone. */
+	const FKzDialogueLine* FindLine() const;
 
 	/** The line's audio (USoundBase) for the editor preview; null if none. */
 	USoundBase* ResolveLineAudio() const;

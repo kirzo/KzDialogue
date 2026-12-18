@@ -363,35 +363,23 @@ void SKzDialogueTimeline::Modified()
 	OnModified.ExecuteIfBound();
 }
 
+const FKzDialogueLine* SKzDialogueTimeline::FindLine() const
+{
+	const UKzDialogueTimeline* T = Timeline.Get();
+	const UKzDialogueAsset* Asset = T ? T->GetTypedOuter<UKzDialogueAsset>() : nullptr;
+	return Asset ? Asset->FindLine(T->OwningLineId) : nullptr;
+}
+
 USoundBase* SKzDialogueTimeline::ResolveLineAudio() const
 {
-	// The line's audio lives on the owning asset, keyed by the timeline's line id.
-	if (UKzDialogueTimeline* T = Timeline.Get())
-	{
-		if (const UKzDialogueAsset* Asset = T->GetTypedOuter<UKzDialogueAsset>())
-		{
-			if (const FKzDialogueLine* Line = Asset->FindLine(T->OwningLineId))
-			{
-				return Line->Audio.LoadSynchronous();
-			}
-		}
-	}
-	return nullptr;
+	const FKzDialogueLine* Line = FindLine();
+	return Line ? Line->Audio.LoadSynchronous() : nullptr;
 }
 
 float SKzDialogueTimeline::GetAudioTimeOffset() const
 {
-	if (UKzDialogueTimeline* T = Timeline.Get())
-	{
-		if (const UKzDialogueAsset* Asset = T->GetTypedOuter<UKzDialogueAsset>())
-		{
-			if (const FKzDialogueLine* Line = Asset->FindLine(T->OwningLineId))
-			{
-				return Line->GetAudioTimelineOffset();
-			}
-		}
-	}
-	return 0.0f;
+	const FKzDialogueLine* Line = FindLine();
+	return Line ? Line->GetAudioTimelineOffset() : 0.0f;
 }
 
 bool SKzDialogueTimeline::RefreshWaveformPreview()
@@ -471,7 +459,7 @@ void SKzDialogueTimeline::Tick(const FGeometry& AllottedGeometry, const double I
 				StopPlayback();
 			}
 		}
-		else if (bPreviewAudioPending && PlayheadTime >= GetAudioTimeOffset())
+		else if (bPreviewAudioPending)
 		{
 			PlayPreviewAudioFromPlayhead();
 		}
@@ -496,7 +484,16 @@ void SKzDialogueTimeline::ScrubTo(float Seconds)
 	if (bPlaying)
 	{
 		PlayPreviewAudioFromPlayhead();
+		return;
 	}
+
+	// Stopped, the voice sounds under the dragged playhead, only inside the take's trimmed range.
+	const FKzDialogueLine* Line = FindLine();
+	USoundWave* Wave = Line ? Cast<USoundWave>(Line->Audio.LoadSynchronous()) : nullptr;
+	const float WaveTime = Line ? PlayheadTime - Line->GetAudioTimelineOffset() : 0.f;
+	const bool bAudible = Wave && !Wave->IsProcedurallyGenerated() && WaveTime >= FMath::Max(0.f, Line->AudioStartTime) && WaveTime < (Line->AudioEndTime > 0.f ? Line->AudioEndTime : Wave->GetDuration());
+	if (bAudible) { KzDialogueAudition::Scrub(Wave, PreviewAudioKey, WaveTime); }
+	else { KzDialogueAudition::Stop(PreviewAudioKey); }
 }
 
 void SKzDialogueTimeline::TogglePlayback()
@@ -527,8 +524,9 @@ void SKzDialogueTimeline::PlayPreviewAudioFromPlayhead()
 	// Timeline time is line time, as the game plays it: silent through the AudioStartDelay (Tick starts the
 	// audio when the playhead gets there), then the wave from its AudioStartTime. The range end falls out of
 	// Duration(), where Tick stops or wraps.
+	const FKzDialogueLine* Line = FindLine();
 	const float WaveTime = PlayheadTime - GetAudioTimeOffset();
-	bPreviewAudioPending = WaveTime < 0.f;
+	bPreviewAudioPending = Line && WaveTime < FMath::Max(0.f, Line->AudioStartTime);
 	if (bPreviewAudioPending) { return; }
 
 	KzDialogueAudition::Play(ResolveLineAudio(), PreviewAudioKey, WaveTime);
@@ -714,7 +712,8 @@ TSharedRef<SWidget> SKzDialogueTimeline::BuildRuler()
 		.OnZoom_Lambda([this](float CursorSeconds, float WheelDelta, bool bPan) { ZoomView(CursorSeconds, WheelDelta, bPan); })
 		.OnPan_Lambda([this](float DeltaSeconds) { PanView(DeltaSeconds); })
 		.Playhead_Lambda([this]() { return GetPlayheadTime(); })
-		.OnScrub_Lambda([this](float Seconds) { ScrubTo(Seconds); });
+		.OnScrub_Lambda([this](float Seconds) { ScrubTo(Seconds); })
+		.OnScrubEnd_Lambda([this]() { if (!bPlaying) { KzDialogueAudition::Stop(PreviewAudioKey); } });
 }
 
 TSharedRef<SWidget> SKzDialogueTimeline::BuildNotifiesHeaderRow(float RowHeightOverride)
