@@ -290,6 +290,9 @@ public:
 	 */
 	UKzDialoguePlayer* PlayAssetLine(UKzDialogueAsset* Asset, FGuid LineId, FGameplayTag InChannel, int32 Priority = -1, AActor* Owner = nullptr);
 
+	/** Resolves a line-or-alias id inside Asset to a concrete line (stateful alias selection). */
+	bool ResolveAssetEntry(UKzDialogueAsset* Asset, const FGuid& LineId, FKzDialogueLine& OutLine);
+
 	/**
 	 * Play several lines or aliases from one dialogue asset as a SINGLE sequential dialogue.
 	 * Aliases are resolved at launch (stateful: shuffle bags, cooldowns...); entries that fail
@@ -477,9 +480,6 @@ private:
 
 	/** Plays one resolved line on an admitted player: hot-swaps a playing manual line, else starts a fresh manual provider. */
 	UKzDialoguePlayer* CommitLine(UKzDialoguePlayer& Player, const FKzDialogueLine& Line, int32 Priority, bool bInterruptible);
-
-	/** Resolves a line-or-alias id inside Asset to a concrete line (stateful alias selection). */
-	bool ResolveAssetEntry(UKzDialogueAsset* Asset, const FGuid& LineId, FKzDialogueLine& OutLine);
 
 	/** World time each alias last resolved at, for its cooldown. Level-local on purpose; what the alias remembers between picks lives in UKzDialogueMemorySubsystem. */
 	TMap<FGuid /*AliasId*/, double> AliasCooldownStarts;

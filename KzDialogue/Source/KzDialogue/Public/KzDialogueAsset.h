@@ -109,6 +109,9 @@ public:
 	/** The speaker of a line, or the one an alias constrains its lines to; null without one. */
 	const UKzSpeakerAsset* GetEntrySpeaker(const FGuid& EntryId) const;
 
+	/** The line that stands for an entry where only one can show, as in editor previews: the line itself, or an alias's first line. */
+	const FKzDialogueLine* FindPreviewLine(const FGuid& EntryId) const;
+
 	/** Find the notify timeline owned by the given line id, or null. */
 	UKzDialogueTimeline* FindTimelineForLine(const FGuid& LineId) const;
 

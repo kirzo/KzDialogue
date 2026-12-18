@@ -23,6 +23,9 @@ struct FMovieSceneKzDialogueSectionState : IPersistentEvaluationData
 	/** Our line is paused because the sequence is. */
 	bool bPausedLine = false;
 
+	/** The line this pass says: the section's own, or the one its alias picked. Kept until TearDown, so a restart says the same one. */
+	FGuid PlayedLineId;
+
 	/** Last evaluated time (tick resolution). TearDown compares it against the section end to tell natural flow-past from a cut. */
 	FFrameTime LastEvalTime;
 

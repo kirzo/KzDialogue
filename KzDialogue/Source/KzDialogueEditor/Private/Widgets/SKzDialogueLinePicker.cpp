@@ -130,6 +130,7 @@ void SKzDialogueLinePicker::BuildAllItems()
 
 	// Lines. The wave length comes from its registry tag: listing never loads audio.
 	const IAssetRegistry& Registry = IAssetRegistry::GetChecked();
+	TMap<FGuid, float> LineDurations;
 	for (const FKzDialogueLine& Line : AssetPtr->Lines)
 	{
 		float AudioDuration = 0.f;
@@ -145,22 +146,29 @@ void SKzDialogueLinePicker::BuildAllItems()
 		Entry->Speaker = Line.Speaker.Asset;
 		Entry->LineTags = Line.Tags;
 		Entry->DefaultDuration = Line.ResolveTotalDuration(AudioDuration);
+		LineDurations.Add(Line.LineId, Entry->DefaultDuration);
 
 		// Haystack: speaker + text, lowercase.
 		Entry->SearchHaystack = (SpeakerHaystack(Line.Speaker.Asset) + TEXT(" ") + Entry->DisplayText).ToLower();
 		AllItems.Add(Entry);
 	}
 
-	// Aliases
+	// Aliases, as long as their longest line so any pick fits.
 	for (const FKzDialogueAlias& Alias : AssetPtr->Aliases)
 	{
+		float Longest = 0.f;
+		for (const FGuid& LineId : Alias.LineIds)
+		{
+			if (const float* Seconds = LineDurations.Find(LineId)) { Longest = FMath::Max(Longest, *Seconds); }
+		}
+
 		auto Entry = MakeShared<KzDialoguePickerInternal::FEntry>();
 		Entry->bIsAlias = true;
 		Entry->Id = Alias.AliasId;
 		Entry->DisplayText = Alias.GetDisplayLabel().ToString();
 		Entry->Speaker = Alias.Speaker.Asset;
 		Entry->LineTags = FGameplayTagContainer();
-		Entry->DefaultDuration = 2.f;
+		Entry->DefaultDuration = Longest > 0.f ? Longest : 2.f;
 
 		Entry->SearchHaystack = (SpeakerHaystack(Alias.Speaker.Asset) + TEXT(" ") + Alias.AliasName.ToString()).ToLower();
 		AllItems.Add(Entry);

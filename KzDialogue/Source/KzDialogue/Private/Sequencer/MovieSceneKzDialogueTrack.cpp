@@ -47,6 +47,15 @@ namespace
 		return DialoguePlayer && DialoguePlayer->IsPlaying() && DialoguePlayer->GetCurrentLineId() == LineId;
 	}
 
+	// The line a section says: an alias picks one by its selection mode and cooldown in game, and its first line in an editor preview.
+	bool PickLine(UKzDialogueSubsystem& Subsystem, UKzDialogueAsset* Asset, const FGuid& EntryId, FKzDialogueLine& OutLine)
+	{
+		if (!IsValid(Asset)) { return false; }
+		if (Subsystem.GetWorld()->IsGameWorld()) { return Subsystem.ResolveAssetEntry(Asset, EntryId, OutLine); }
+		const FKzDialogueLine* Preview = Asset->FindPreviewLine(EntryId);
+		return Preview && Asset->TryGetLineById(Preview->LineId, OutLine);
+	}
+
 	// The line's audio under a dragged or stepped playhead, sounded as Sequencer's own audio track does; silent on any other evaluation.
 	void UpdateScrubAudio(FMovieSceneKzDialogueSectionState& State, UWorld* World, const FKzDialogueLine* Line, float SectionSeconds, EMovieScenePlayerStatus::Type Status)
 	{
@@ -154,7 +163,7 @@ void FMovieSceneKzDialogueSectionTemplate::TearDown(FPersistentEvaluationData& P
 		// finish both tear down as Stopped.
 		const bool bNaturalFlowPast = State && (SectionEndFrame - State->LastEvalTime.FrameNumber) <= NaturalEndThresholdFrames;
 
-		if (IsOwnLine(DialoguePlayer, LineId))
+		if (State && IsOwnLine(DialoguePlayer, State->PlayedLineId))
 		{
 			// At the end the line just ends, with its fades and audio tail policy, and a next section
 			// hot-swapping onto the channel still plays. A cut silences our line and any tails at once.
@@ -177,6 +186,7 @@ void FMovieSceneKzDialogueSectionTemplate::TearDown(FPersistentEvaluationData& P
 		}
 		State->bFired = false;
 		State->bPausedLine = false;
+		State->PlayedLineId.Invalidate();
 	}
 }
 
@@ -216,7 +226,7 @@ void FMovieSceneKzDialogueSectionTemplate::Evaluate(const FMovieSceneEvaluationO
 				if (State.bPausedLine)
 				{
 					State.bPausedLine = false;
-					if (IsOwnLine(DialoguePlayer, LineId))
+					if (IsOwnLine(DialoguePlayer, State.PlayedLineId))
 					{
 						// The playhead moved while the sequence was not playing: the line restarts where it is now.
 						if (FMath::Abs((SweepStart - State.PausedTime).AsDecimal()) > ResumeToleranceFrames.Value)
@@ -236,9 +246,12 @@ void FMovieSceneKzDialogueSectionTemplate::Evaluate(const FMovieSceneEvaluationO
 					// Marked fired even when the channel refuses the line, or it would retry every frame.
 					State.bFired = true;
 
+					// A pass keeps its pick: a line restarted after the playhead moved is the same one.
 					FKzDialogueLine LineCopy;
-					if (IsValid(AssetPtr) && AssetPtr->TryGetLineById(LineId, LineCopy))
+					const bool bPicked = State.PlayedLineId.IsValid() ? IsValid(AssetPtr) && AssetPtr->TryGetLineById(State.PlayedLineId, LineCopy) : PickLine(*Sub, AssetPtr, LineId, LineCopy);
+					if (bPicked)
 					{
+						State.PlayedLineId = LineCopy.LineId;
 						if (bSuppressAudio) { LineCopy.Audio = nullptr; }
 						if (SectionDurationSeconds > 0.f) { LineCopy.Duration = SectionDurationSeconds; }
 						LineCopy.StartOffset = StartOffset;
@@ -251,7 +264,7 @@ void FMovieSceneKzDialogueSectionTemplate::Evaluate(const FMovieSceneEvaluationO
 					}
 				}
 			}
-			else if (State.bFired && !State.bPausedLine && IsOwnLine(DialoguePlayer, LineId))
+			else if (State.bFired && !State.bPausedLine && IsOwnLine(DialoguePlayer, State.PlayedLineId))
 			{
 				// Pausing a sequence evaluates it as Stopped with the section still in the field; a scrub, a step or a jump holds the line too.
 				DialoguePlayer->Pause();
@@ -259,7 +272,8 @@ void FMovieSceneKzDialogueSectionTemplate::Evaluate(const FMovieSceneEvaluationO
 				State.PausedTime = PreviousTime;
 			}
 
-			UpdateScrubAudio(State, Sub->GetWorld(), bSuppressAudio || !IsValid(AssetPtr) ? nullptr : AssetPtr->FindLine(LineId), SectionSeconds, Status);
+			const FKzDialogueLine* ScrubLine = bSuppressAudio || !IsValid(AssetPtr) ? nullptr : State.PlayedLineId.IsValid() ? AssetPtr->FindLine(State.PlayedLineId) : AssetPtr->FindPreviewLine(LineId);
+			UpdateScrubAudio(State, Sub->GetWorld(), ScrubLine, SectionSeconds, Status);
 		}
 	};
 

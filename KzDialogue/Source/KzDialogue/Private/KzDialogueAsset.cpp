@@ -98,6 +98,13 @@ const UKzSpeakerAsset* UKzDialogueAsset::GetEntrySpeaker(const FGuid& EntryId) c
 	return Alias ? Alias->Speaker.Asset.Get() : nullptr;
 }
 
+const FKzDialogueLine* UKzDialogueAsset::FindPreviewLine(const FGuid& EntryId) const
+{
+	if (const FKzDialogueLine* Line = FindLine(EntryId)) { return Line; }
+	const FKzDialogueAlias* Alias = FindAlias(EntryId);
+	return Alias && Alias->LineIds.Num() > 0 ? FindLine(Alias->LineIds[0]) : nullptr;
+}
+
 const FKzDialogueAlias* UKzDialogueAsset::FindAlias(const FGuid& AliasId) const
 {
 	return AliasId.IsValid() ? Aliases.FindByPredicate([&AliasId](const FKzDialogueAlias& A) { return A.AliasId == AliasId; }) : nullptr;

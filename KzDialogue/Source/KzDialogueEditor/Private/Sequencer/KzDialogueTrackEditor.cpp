@@ -137,7 +137,6 @@ TSharedRef<SWidget> FKzDialogueTrackEditor::BuildAddSectionMenu(UMovieSceneKzDia
 	return SNew(SKzDialogueLinePicker)
 		.Asset(Asset)
 		.AlreadyUsedLineIds(AlreadyUsed)
-		.bShowAliases(false)
 		.OnEntryPicked(SKzDialogueLinePicker::FOnEntryPicked::CreateSP(
 			this, &FKzDialogueTrackEditor::HandleAddSection, Track));
 }
@@ -145,7 +144,6 @@ TSharedRef<SWidget> FKzDialogueTrackEditor::BuildAddSectionMenu(UMovieSceneKzDia
 void FKzDialogueTrackEditor::HandleAddSection(FKzDialogueAssetReference Reference, float DefaultDurationSeconds, UMovieSceneKzDialogueTrack* Track)
 {
 	if (!IsValid(Track) || !Track->GetTypedOuter<UMovieScene>()) { return; }
-	if (Reference.bIsAlias) { return; } // sequencer rejects aliases
 
 	const FScopedTransaction Transaction(LOCTEXT("AddSectionTrans", "Add Dialogue Section"));
 	Track->Modify();
@@ -248,9 +246,17 @@ FText FKzDialogueSection::GetSectionTitle() const
 {
 	if (!Section) { return FText::GetEmpty(); }
 
-	if (Track && Track->DialogueAsset)
+	// An alias shows its first line, the one an editor preview plays.
+	const UKzDialogueAsset* Asset = Track ? Track->DialogueAsset.Get() : nullptr;
+	const FKzDialogueAlias* Alias = Asset ? Asset->FindAlias(Section->LineId) : nullptr;
+	if (Alias && !Asset->FindPreviewLine(Section->LineId))
 	{
-		if (const FKzDialogueLine* Line = Track->DialogueAsset->FindLine(Section->LineId))
+		return FText::Format(LOCTEXT("EmptyAliasTitle", "[Alias] {0}"), FText::FromName(Alias->AliasName));
+	}
+
+	if (Asset)
+	{
+		if (const FKzDialogueLine* Line = Asset->FindPreviewLine(Section->LineId))
 		{
 			// Scale the truncation length to the section's duration: short sections
 			// get a tight title, long sections get more text. This roughly mirrors how
@@ -274,7 +280,7 @@ FText FKzDialogueSection::GetSectionTitle() const
 				}
 			}
 
-			return Line->GetDisplayLabel(MaxLen);
+			return Alias ? FText::Format(LOCTEXT("AliasTitle", "[Alias] {0} \u00B7 {1}"), FText::FromName(Alias->AliasName), Line->GetDisplayLabel(MaxLen)) : Line->GetDisplayLabel(MaxLen);
 		}
 	}
 	return LOCTEXT("MissingLine", "<missing line>");
@@ -282,7 +288,7 @@ FText FKzDialogueSection::GetSectionTitle() const
 
 const FKzDialogueLine* FKzDialogueSection::FindVoicedLine() const
 {
-	const FKzDialogueLine* Line = Section && Track && Track->DialogueAsset && !Track->bSuppressAudio ? Track->DialogueAsset->FindLine(Section->LineId) : nullptr;
+	const FKzDialogueLine* Line = Section && Track && Track->DialogueAsset && !Track->bSuppressAudio ? Track->DialogueAsset->FindPreviewLine(Section->LineId) : nullptr;
 	return Line && !Line->Audio.IsNull() ? Line : nullptr;
 }
 
@@ -305,8 +311,8 @@ void FKzDialogueSection::Tick(const FGeometry& /*AllottedGeometry*/, const FGeom
 
 int32 FKzDialogueSection::OnPaintSection(FSequencerSectionPainter& InPainter) const
 {
-	// A line the track's asset lacks (asset swapped, line deleted) paints red.
-	const bool bMissing = !Section || !Track || !Track->DialogueAsset || Track->DialogueAsset->IndexOfLine(Section->LineId) == INDEX_NONE;
+	// A line or alias the track's asset lacks (asset swapped, entry deleted) paints red.
+	const bool bMissing = !Section || !Track || !Track->DialogueAsset || (!Track->DialogueAsset->FindLine(Section->LineId) && !Track->DialogueAsset->FindAlias(Section->LineId));
 	int32 LayerId = bMissing ? InPainter.PaintSectionBackground(FLinearColor(0.6f, 0.1f, 0.1f)) : InPainter.PaintSectionBackground();
 
 	const FKzDialogueLine* Line = FindVoicedLine();
