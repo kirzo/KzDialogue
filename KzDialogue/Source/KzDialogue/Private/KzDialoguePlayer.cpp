@@ -491,6 +491,7 @@ void UKzDialoguePlayer::Enter_LineEntering()
 	SetState(EKzDialogueState::LineEntering);
 	bLinePresented = false;
 	bHoldingLine = false;
+	TimelineClock = 0.0f;
 
 	const FKzDialogueLine PreviousLine = MoveTemp(CurrentLine);
 	CurrentLine = Provider->Advance();
@@ -762,6 +763,25 @@ float UKzDialoguePlayer::ResolveLineDuration(const FKzDialogueLine& Line) const
 	return FMath::Max(0.1f, Duration / FMath::Max(0.1f, TimeScale));
 }
 
+float UKzDialoguePlayer::GetLineProgress(bool bWholeLine) const
+{
+	if (!IsPlaying())
+	{
+		return 0.0f;
+	}
+
+	if (bWholeLine)
+	{
+		const float Gap = FMath::Max(0.0f, CurrentLine.LineStartDelay) / FMath::Max(0.1f, TimeScale);
+		const UWorld* World = GetWorld();
+		const float GapElapsed = State == EKzDialogueState::LineEntering && !bLinePresented && World ? FMath::Max(0.0f, World->GetTimerManager().GetTimerElapsed(LineStartDelayTimerHandle)) : Gap;
+		return FMath::Clamp((GapElapsed + TimelineClock) / (Gap + ResolveLineDuration(CurrentLine)), 0.0f, 1.0f);
+	}
+
+	const USoundBase* Sound = CurrentLine.Audio.IsNull() ? nullptr : CurrentLine.Audio.LoadSynchronous();
+	return CurrentLine.ResolveProgress(TimelineClock, Sound ? Sound->GetDuration() : 0.0f, TimeScale, GetReadingSpeedScale());
+}
+
 void UKzDialoguePlayer::ResolveLineFormatArguments()
 {
 	// Ambient token resolvers only run for lines whose pattern actually uses arguments.
@@ -928,14 +948,14 @@ bool UKzDialoguePlayer::IsTickable() const
 	{
 		return true; // a tick to see the audio ended and take Dialogue.Speaking away
 	}
-	// Live audio drives the mouth in any phase (it starts while the line fades in); the timeline only runs in LinePlaying.
-	return !bPaused && (IsValid(ActiveAudio) || (IsTimelineRunning() && ActiveNotifies.Num() > 0));
+	// Live audio drives the mouth in any phase; the timeline's clock runs in lines without notifies too, for GetLineProgress.
+	return !bPaused && (IsValid(ActiveAudio) || IsTimelineRunning());
 }
 
 bool UKzDialoguePlayer::IsTimelineRunning() const
 {
 	// From the line's audio start (its presentation, or LinePlaying without bStartAudioOnLineEnter) until it exits.
-	return !bPaused && bLinePresented && (State == EKzDialogueState::LineEntering || State == EKzDialogueState::LinePlaying);
+	return !bPaused && bLinePresented && (State == EKzDialogueState::LinePlaying || (State == EKzDialogueState::LineEntering && bStartAudioOnLineEnter));
 }
 
 TStatId UKzDialoguePlayer::GetStatId() const
@@ -1018,7 +1038,7 @@ void UKzDialoguePlayer::EvaluateTimeline(float DeltaTime)
 void UKzDialoguePlayer::BakeTimeline()
 {
 	ActiveNotifies.Reset();
-	TimelineClock = 0.0f;
+	TimelineClock = PresentOffset;
 	CachedLineDuration = 0.0f;
 	bLineTimeElapsed = false;
 
@@ -1085,7 +1105,6 @@ void UKzDialoguePlayer::BakeTimeline()
 	// Joined under way: what already happened stays behind, and what is in progress begins with the next tick.
 	if (PresentOffset > 0.0f)
 	{
-		TimelineClock = PresentOffset;
 		for (FKzDialogueActiveNotify& Entry : ActiveNotifies)
 		{
 			Entry.bDone = Entry.bIsState ? (!Entry.bFlushBound && Entry.End <= PresentOffset) : Entry.Start < PresentOffset;

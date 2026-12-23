@@ -298,6 +298,12 @@ struct KZDIALOGUE_API FKzDialogueLine
 	/** ResolveTotalDuration at another player's reading scale: a server times a player's own dialogue with theirs. */
 	float ResolveTotalDuration(float FullAudioDuration, float ReadingSpeedScale) const;
 
+	/** How far Elapsed seconds since the line presented are through its voice, from 0 to 1: 0 while the audio waits its start delay, 1 once it is over. A line without audio goes by its whole duration. */
+	float ResolveProgress(float Elapsed, float FullAudioDuration, float TimeScale, float ReadingSpeedScale) const;
+
+	/** Length of the section of the wave the line plays, FullAudioDuration being the whole wave's; 0 without audio. */
+	float ResolveAudioLength(float FullAudioDuration) const;
+
 	/** Time reading the formatted text takes at the active culture's speed and the player's scale, at least MinReadingDuration; DefaultDuration when reading speed is off. */
 	float ResolveReadingDuration() const;
 	float ResolveReadingDuration(float ReadingSpeedScale) const;

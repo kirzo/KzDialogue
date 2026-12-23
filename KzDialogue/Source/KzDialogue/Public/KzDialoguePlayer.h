@@ -298,6 +298,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Player")
 	FGuid GetCurrentLineId() const { return CurrentLine.LineId; }
 
+	/**
+	 * How far the voice is through the current line, from 0 to 1, for text that scrolls or lights up as it is said: 0 during the audio's start delay and 1 through any tail. A line without audio goes by its whole duration. 0 with nothing playing.
+	 * @param bWholeLine Goes by the line's time instead, silences included, as Get Line Duration counts it.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Player")
+	float GetLineProgress(bool bWholeLine = false) const;
+
 	/** Current line's speaking amplitude (channel-level / whoever's talking). For per-character mouth, read the SpeakerComponent's gated GetSpeakingLevel. */
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Player")
 	float GetSpeakingLevel() const { return SpeakingLevel; }

@@ -135,7 +135,7 @@ float FKzDialogueLine::ResolveTotalDuration(float FullAudioDuration) const
 	return ResolveTotalDuration(FullAudioDuration, UKzDialogueSettings::GetReadingSpeedScale());
 }
 
-float FKzDialogueLine::ResolveTotalDuration(float FullAudioDuration, float ReadingSpeedScale) const
+float FKzDialogueLine::ResolveAudioLength(float FullAudioDuration) const
 {
 	// Trimmed range when the line cuts a section out of the wave; full length otherwise.
 	float End = FullAudioDuration;
@@ -143,7 +143,12 @@ float FKzDialogueLine::ResolveTotalDuration(float FullAudioDuration, float Readi
 	{
 		End = FullAudioDuration > 0.0f ? FMath::Min(AudioEndTime, FullAudioDuration) : AudioEndTime;
 	}
-	const float AudioLength = FMath::Max(0.0f, End - FMath::Max(0.0f, AudioStartTime));
+	return FMath::Max(0.0f, End - FMath::Max(0.0f, AudioStartTime));
+}
+
+float FKzDialogueLine::ResolveTotalDuration(float FullAudioDuration, float ReadingSpeedScale) const
+{
+	const float AudioLength = ResolveAudioLength(FullAudioDuration);
 
 	float Length = 0.0f;
 	switch (DurationMode)
@@ -161,6 +166,22 @@ float FKzDialogueLine::ResolveTotalDuration(float FullAudioDuration, float Readi
 
 	// The audio lead extends the line: the text lives its resolved time plus the delay.
 	return Length + FMath::Max(0.0f, AudioStartDelay);
+}
+
+float FKzDialogueLine::ResolveProgress(float Elapsed, float FullAudioDuration, float TimeScale, float ReadingSpeedScale) const
+{
+	const float Scale = FMath::Max(0.1f, TimeScale);
+	float Start = 0.0f;
+	float End = ResolveTotalDuration(FullAudioDuration, ReadingSpeedScale) / Scale;
+
+	// The voice plays in real time whatever the scale, and the line may end before it does
+	const float AudioLength = FullAudioDuration > 0.0f ? ResolveAudioLength(FullAudioDuration) : 0.0f;
+	if (AudioLength > 0.0f)
+	{
+		Start = FMath::Max(0.0f, AudioStartDelay) / Scale;
+		End = FMath::Min(End, Start + AudioLength);
+	}
+	return End > Start ? FMath::Clamp((Elapsed - Start) / (End - Start), 0.0f, 1.0f) : 1.0f;
 }
 
 FText FKzDialogueSpeaker::GetSubtitleName(const UObject* WorldContextObject) const
@@ -256,6 +277,32 @@ bool FKzFormatTextCapitalizeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Mid sentence"), Format(TEXT("Ask {Name}.")), TEXT("Ask van Dijk."));
 	TestEqual(TEXT("After an ellipsis"), Format(TEXT("Our... {Name}.")), TEXT("Our... van Dijk."));
 	TestEqual(TEXT("Opening quote"), Format(TEXT("Well. \"{Name}!\"")), TEXT("Well. \"Van Dijk!\""));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKzDialogueLineProgressTest, "KzDialogue.Line.Progress", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKzDialogueLineProgressTest::RunTest(const FString& Parameters)
+{
+	// One second of lead, a four second voice cut out of a ten second wave, and two of tail
+	FKzDialogueLine Line;
+	Line.AudioStartDelay = 1.0f;
+	Line.AudioStartTime = 3.0f;
+	Line.AudioEndTime = 7.0f;
+	Line.DurationMode = EKzLineDurationMode::ExtendAudio;
+	Line.Duration = 2.0f;
+	TestEqual(TEXT("During the lead"), Line.ResolveProgress(0.5f, 10.0f, 1.0f, 1.0f), 0.0f);
+	TestEqual(TEXT("Halfway through the voice"), Line.ResolveProgress(3.0f, 10.0f, 1.0f, 1.0f), 0.5f);
+	TestEqual(TEXT("During the tail"), Line.ResolveProgress(6.0f, 10.0f, 1.0f, 1.0f), 1.0f);
+
+	// At double speed the lead and the line shorten to 0.5 and 3.5 seconds, and the voice loses its end
+	TestEqual(TEXT("The scale leaves the voice's pace alone"), Line.ResolveProgress(2.0f, 10.0f, 2.0f, 1.0f), 0.5f);
+
+	Line = FKzDialogueLine();
+	Line.DurationMode = EKzLineDurationMode::Override;
+	Line.Duration = 2.0f;
+	TestEqual(TEXT("A line shorter than its voice"), Line.ResolveProgress(1.0f, 10.0f, 1.0f, 1.0f), 0.5f);
+	TestEqual(TEXT("A line without audio"), Line.ResolveProgress(1.0f, 0.0f, 1.0f, 1.0f), 0.5f);
 	return true;
 }
 
