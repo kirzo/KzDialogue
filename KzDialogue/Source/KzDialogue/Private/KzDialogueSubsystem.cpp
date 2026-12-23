@@ -1016,7 +1016,7 @@ UKzDialoguePlayer* UKzDialogueSubsystem::Play(UKzDialogueProvider* Provider, FGa
 	return StartOrEnqueue(*Player, Admission, Provider, ResolvedPriority, bInterruptible, AdvanceMode, ChannelDef);
 }
 
-UKzDialogueAssetSession* UKzDialogueSubsystem::PlayAsset(UKzDialogueAsset* Asset, FGameplayTag InChannel, EKzDialogueAdvanceMode AdvanceMode, AActor* Owner)
+UKzDialogueAssetSession* UKzDialogueSubsystem::PlayAsset(UKzDialogueAsset* Asset, FGameplayTag InChannel, int32 Priority, EKzDialogueAdvanceMode AdvanceMode, AActor* Owner)
 {
 	if (!IsValid(Asset))
 	{
@@ -1027,7 +1027,7 @@ UKzDialogueAssetSession* UKzDialogueSubsystem::PlayAsset(UKzDialogueAsset* Asset
 	// chaining them. A valid InChannel forces every line onto it -> one run, identical to the old play.
 	UKzDialogueAssetSession* Session = NewObject<UKzDialogueAssetSession>(this);
 	AssetSessions.Add(Session);
-	Session->Start(this, Asset, InChannel, AdvanceMode, Owner);
+	Session->Start(this, Asset, InChannel, Priority, AdvanceMode, Owner);
 	return Session;
 }
 

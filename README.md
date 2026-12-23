@@ -237,7 +237,7 @@ The validators run on save, through **Validate Assets** and in CI:
 
 `KzDialogueScriptable` adds dialogue tasks to [ScriptableFramework](https://github.com/kirzo/ScriptableFramework):
 
-- **Play Dialogue Line**, **Play Dialogue Asset** and **Play Dialogue Graph** finish when what they play ends and stop it when the task is stopped: what an interactable says or plays, as a bubble on a per speaker channel or a conversation.
+- **Play Dialogue Line**, **Play Dialogue Asset** and **Play Dialogue Graph** finish when what they play ends and stop it when the task is stopped: what an interactable says or plays, as a bubble on a per speaker channel or a conversation. The first two take a *Priority*, for what should play below the asset's own.
 - **Stop Dialogue** ends a channel from outside (`Stop`, `Interrupt` or `Abort`), optionally only what plays at a *Max Priority* or lower: ambient lines cut when a combat starts, while the story plays on.
 
 ---

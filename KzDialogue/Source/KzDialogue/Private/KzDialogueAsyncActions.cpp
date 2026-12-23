@@ -447,12 +447,13 @@ UKzDialoguePlayer* UKzAsyncPlayDialogueLineRefs::LaunchPlayback()
 // UKzAsyncPlayDialogueAsset
 // ------------------------------------------------------------------------------------------------
 
-UKzAsyncPlayDialogueAsset* UKzAsyncPlayDialogueAsset::PlayDialogueAsset(const UObject* WorldContextObject, UKzDialogueAsset* InAsset, FGameplayTag InChannel, EKzDialogueAdvanceMode InAdvanceMode, AActor* InOwner)
+UKzAsyncPlayDialogueAsset* UKzAsyncPlayDialogueAsset::PlayDialogueAsset(const UObject* WorldContextObject, UKzDialogueAsset* InAsset, FGameplayTag InChannel, int32 InPriority, EKzDialogueAdvanceMode InAdvanceMode, AActor* InOwner)
 {
 	UKzAsyncPlayDialogueAsset* Action = NewObject<UKzAsyncPlayDialogueAsset>();
 	Action->WorldContext = const_cast<UObject*>(WorldContextObject);
 	Action->Asset = InAsset;
 	Action->Channel = InChannel;
+	Action->Priority = InPriority;
 	Action->AdvanceMode = InAdvanceMode;
 	Action->Owner = InOwner;
 	if (WorldContextObject)
@@ -464,7 +465,7 @@ UKzAsyncPlayDialogueAsset* UKzAsyncPlayDialogueAsset::PlayDialogueAsset(const UO
 
 UKzDialogueAssetSession* UKzAsyncPlayDialogueAsset::LaunchSession()
 {
-	return Asset ? UKzDialogueFunctionLibrary::PlayDialogueAsset(WorldContext, Asset, Channel, AdvanceMode, Owner.Get()) : nullptr;
+	return Asset ? UKzDialogueFunctionLibrary::PlayDialogueAsset(WorldContext, Asset, Channel, Priority, AdvanceMode, Owner.Get()) : nullptr;
 }
 
 // ------------------------------------------------------------------------------------------------

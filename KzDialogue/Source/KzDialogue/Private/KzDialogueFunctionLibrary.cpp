@@ -34,10 +34,10 @@ UKzDialoguePlayer* UKzDialogueFunctionLibrary::GetDialoguePlayer(const UObject* 
 	return bCreateIfNotFound ? Sub->GetOrCreatePlayer(InChannel, Owner) : Sub->FindPlayer(InChannel, Owner);
 }
 
-UKzDialogueAssetSession* UKzDialogueFunctionLibrary::PlayDialogueAsset(const UObject* WorldContextObject, UKzDialogueAsset* Asset, FGameplayTag Channel, EKzDialogueAdvanceMode AdvanceMode, AActor* Owner)
+UKzDialogueAssetSession* UKzDialogueFunctionLibrary::PlayDialogueAsset(const UObject* WorldContextObject, UKzDialogueAsset* Asset, FGameplayTag Channel, int32 Priority, EKzDialogueAdvanceMode AdvanceMode, AActor* Owner)
 {
 	UKzDialogueSubsystem* Sub = GetDialogueSubsystem(WorldContextObject);
-	return IsValid(Sub) ? Sub->PlayAsset(Asset, Channel, AdvanceMode, Owner) : nullptr;
+	return IsValid(Sub) ? Sub->PlayAsset(Asset, Channel, Priority, AdvanceMode, Owner) : nullptr;
 }
 
 UKzDialoguePlayer* UKzDialogueFunctionLibrary::PlayDialogueLineFromAsset(const UObject* WorldContextObject, UKzDialogueAsset* Asset, FGuid LineId, FGameplayTag Channel, int32 Priority, AActor* Owner)

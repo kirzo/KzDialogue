@@ -5,7 +5,7 @@
 
 void UScriptableTask_PlayDialogueAsset::BeginTask()
 {
-	Action = UKzAsyncPlayDialogueAsset::PlayDialogueAsset(this, Asset, Channel, AdvanceMode, Owner);
+	Action = UKzAsyncPlayDialogueAsset::PlayDialogueAsset(this, Asset, Channel, Priority, AdvanceMode, Owner);
 	Action->Finished.AddDynamic(this, &UScriptableTask_PlayDialogueAsset::HandleEnded);
 	Action->Cancelled.AddDynamic(this, &UScriptableTask_PlayDialogueAsset::HandleEnded);
 	Action->Activate();

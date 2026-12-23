@@ -269,9 +269,9 @@ public:
 	 * Play a whole dialogue asset, resolving EACH line's channel and chaining runs across channel changes.
 	 * Returns a UKzDialogueAssetSession that completes once for the whole asset (wait on it via
 	 * OnDialogueFinished / IsPlaying). A valid InChannel forces every line onto it (single-channel,
-	 * single run). AdvanceMode defaults to the asset's.
+	 * single run). Priority applies to every run; AdvanceMode defaults to the asset's.
 	 */
-	UKzDialogueAssetSession* PlayAsset(UKzDialogueAsset* Asset, FGameplayTag InChannel, EKzDialogueAdvanceMode AdvanceMode = EKzDialogueAdvanceMode::Inherit, AActor* Owner = nullptr);
+	UKzDialogueAssetSession* PlayAsset(UKzDialogueAsset* Asset, FGameplayTag InChannel, int32 Priority = InheritPriority, EKzDialogueAdvanceMode AdvanceMode = EKzDialogueAdvanceMode::Inherit, AActor* Owner = nullptr);
 
 	/**
 	 * Play an ordered subset of an asset's entries (lines or aliases) with the same per-entry channel

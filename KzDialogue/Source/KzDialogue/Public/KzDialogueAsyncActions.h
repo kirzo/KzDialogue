@@ -337,9 +337,12 @@ class KZDIALOGUE_API UKzAsyncPlayDialogueAsset : public UKzAsyncDialogueSessionA
 	GENERATED_BODY()
 
 public:
-	/** Plays a dialogue asset and waits until the whole dialogue finishes. */
-	UFUNCTION(BlueprintCallable, Category = "Dialogue", meta = (WorldContext = "WorldContextObject", BlueprintInternalUseOnly = "true", DisplayName = "Play Dialogue Asset (Async)", AdvancedDisplay = "Channel,AdvanceMode,Owner"))
-	static UKzAsyncPlayDialogueAsset* PlayDialogueAsset(const UObject* WorldContextObject, UKzDialogueAsset* Asset, UPARAM(meta = (Categories = "Dialogue.Channel")) FGameplayTag Channel, EKzDialogueAdvanceMode AdvanceMode = EKzDialogueAdvanceMode::Inherit, AActor* Owner = nullptr);
+	/**
+	 * Plays a dialogue asset and waits until the whole dialogue finishes.
+	 * @param Priority -1 inherits the asset's priority, then the channel default.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Dialogue", meta = (WorldContext = "WorldContextObject", BlueprintInternalUseOnly = "true", DisplayName = "Play Dialogue Asset (Async)", AdvancedDisplay = "Channel,Priority,AdvanceMode,Owner"))
+	static UKzAsyncPlayDialogueAsset* PlayDialogueAsset(const UObject* WorldContextObject, UKzDialogueAsset* Asset, UPARAM(meta = (Categories = "Dialogue.Channel")) FGameplayTag Channel, int32 Priority = -1, EKzDialogueAdvanceMode AdvanceMode = EKzDialogueAdvanceMode::Inherit, AActor* Owner = nullptr);
 
 protected:
 	virtual UKzDialogueAssetSession* LaunchSession() override;

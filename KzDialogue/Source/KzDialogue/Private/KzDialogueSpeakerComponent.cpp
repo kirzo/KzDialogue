@@ -225,7 +225,7 @@ UKzDialogueAssetSession* UKzDialogueSpeakerComponent::Speak(UKzDialogueAsset* As
 	UKzDialogueSubsystem* Sub = GetWorld()->GetSubsystem<UKzDialogueSubsystem>();
 	if (!IsValid(Sub)) { return nullptr; }
 
-	return Sub->PlayAsset(Asset, DefaultChannel, EKzDialogueAdvanceMode::Inherit, GetOwner());
+	return Sub->PlayAsset(Asset, DefaultChannel, UKzDialogueSubsystem::InheritPriority, EKzDialogueAdvanceMode::Inherit, GetOwner());
 }
 
 UKzDialoguePlayer* UKzDialogueSpeakerComponent::SpeakLine(const FKzDialogueLine& Line)

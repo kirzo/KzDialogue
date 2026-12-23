@@ -30,6 +30,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Dialogue", meta = (ScriptableContext))
 	TObjectPtr<AActor> Owner;
 
+	/** -1 inherits the asset's priority, then the channel's. */
+	UPROPERTY(EditAnywhere, Category = "Dialogue", AdvancedDisplay)
+	int32 Priority = -1;
+
 	/** Inherit takes the asset's own setting. */
 	UPROPERTY(EditAnywhere, Category = "Dialogue", AdvancedDisplay)
 	EKzDialogueAdvanceMode AdvanceMode = EKzDialogueAdvanceMode::Inherit;

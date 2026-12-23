@@ -35,9 +35,10 @@ public:
 	 * One-shot helper: play a whole asset on a channel. Returns a session that completes once for the whole
 	 * asset (each line resolves its own channel; runs chain across channel changes). AdvanceMode defaults to
 	 * the asset's (Automatic / Manual RPG-style).
+	 * @param Priority -1 inherits the asset's priority, then the channel default.
 	 */
-	UFUNCTION(BlueprintCallable, Category = "Dialogue", meta = (WorldContext = "WorldContextObject", Categories = "Dialogue.Channel", AdvancedDisplay = "Channel,AdvanceMode,Owner"))
-	static UKzDialogueAssetSession* PlayDialogueAsset(const UObject* WorldContextObject, UKzDialogueAsset* Asset, FGameplayTag Channel, EKzDialogueAdvanceMode AdvanceMode = EKzDialogueAdvanceMode::Inherit, AActor* Owner = nullptr);
+	UFUNCTION(BlueprintCallable, Category = "Dialogue", meta = (WorldContext = "WorldContextObject", Categories = "Dialogue.Channel", AdvancedDisplay = "Channel,Priority,AdvanceMode,Owner"))
+	static UKzDialogueAssetSession* PlayDialogueAsset(const UObject* WorldContextObject, UKzDialogueAsset* Asset, FGameplayTag Channel, int32 Priority = -1, EKzDialogueAdvanceMode AdvanceMode = EKzDialogueAdvanceMode::Inherit, AActor* Owner = nullptr);
 
 	/**
 	 * Resolve a single line by GUID inside a dialogue asset and play it. Blueprints use the Play Dialogue Line node, which expands to this with a line picker.

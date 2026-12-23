@@ -5,7 +5,7 @@
 #include "KzDialoguePlayer.h"
 #include "KzDialogueAsset.h"
 
-void UKzDialogueAssetSession::Start(UKzDialogueSubsystem* InSubsystem, UKzDialogueAsset* InAsset, FGameplayTag ExplicitChannel, EKzDialogueAdvanceMode InAdvanceMode, AActor* InOwner)
+void UKzDialogueAssetSession::Start(UKzDialogueSubsystem* InSubsystem, UKzDialogueAsset* InAsset, FGameplayTag ExplicitChannel, int32 InPriority, EKzDialogueAdvanceMode InAdvanceMode, AActor* InOwner)
 {
 	TArray<FGuid> EntryIds;
 	if (InAsset)
@@ -16,7 +16,7 @@ void UKzDialogueAssetSession::Start(UKzDialogueSubsystem* InSubsystem, UKzDialog
 			EntryIds.Add(Line.LineId);
 		}
 	}
-	StartEntries(InSubsystem, InAsset, EntryIds, ExplicitChannel, UKzDialogueSubsystem::InheritPriority, InAdvanceMode, InOwner);
+	StartEntries(InSubsystem, InAsset, EntryIds, ExplicitChannel, InPriority, InAdvanceMode, InOwner);
 }
 
 void UKzDialogueAssetSession::StartEntries(UKzDialogueSubsystem* InSubsystem, UKzDialogueAsset* InAsset, const TArray<FGuid>& EntryIds, FGameplayTag ExplicitChannel, int32 InPriority, EKzDialogueAdvanceMode InAdvanceMode, AActor* InOwner)
