@@ -227,7 +227,7 @@ The validators run on save, through **Validate Assets** and in CI:
 
 ### Extension Points
 
-- **Views**: subclass `UKzSubtitleWidget`, or bind any object to a player's `OnRequest*` events, call `ClaimViewResponse()` when you need time, and answer with the matching `Notify*Finished()`.
+- **Views**: subclass `UKzSubtitleWidget`, or bind any object to a player's `OnRequest*` events, call `ClaimViewResponse()` when you need time, and answer with the matching `Notify*Finished()`. A view that shows a whole text at once, such as a letter that scrolls as it is read, takes its lines from **Get Line Asset**, knows how long each lasts from **Get Line Duration** and follows the voice with **Get Line Progress**. With **Whole Line** the progress counts the line's silences too, as its duration does.
 - **Providers**: subclass `UKzDialogueProvider` (`HasNext`, `Advance`) to feed lines from your own source, and play it with the subsystem's `Play`.
 - **Notifies**: Blueprint or C++ children of `UKzDialogueNotify` and `UKzDialogueNotifyState`.
 - **Graph logic**: `UKzDialogueBlueprintCondition` (`IsMet`) and `UKzDialogueBlueprintAction` (`Execute`), used through the graph's *Blueprint* condition and action.

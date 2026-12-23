@@ -11,6 +11,7 @@
 #include "KzSpeakerAsset.h"
 #include "Settings/KzDialogueSettings.h"
 #include "Engine/World.h"
+#include "Sound/SoundBase.h"
 
 static UKzDialogueSubsystem* GetDialogueSubsystem(const UObject* WorldContextObject)
 {
@@ -198,6 +199,17 @@ void UKzDialogueFunctionLibrary::InterruptAllDialogues(const UObject* WorldConte
 FGameplayTagContainer UKzDialogueFunctionLibrary::GetLineTags(const FKzDialogueLine& Line)
 {
 	return Line.Tags;
+}
+
+const UKzDialogueAsset* UKzDialogueFunctionLibrary::GetLineAsset(const FKzDialogueLine& Line)
+{
+	return Line.SourceAsset.Get();
+}
+
+float UKzDialogueFunctionLibrary::GetLineDuration(const FKzDialogueLine& Line)
+{
+	const USoundBase* Sound = Line.Audio.IsNull() ? nullptr : Line.Audio.LoadSynchronous();
+	return FMath::Max(0.0f, Line.LineStartDelay) + Line.ResolveTotalDuration(Sound ? Sound->GetDuration() : 0.0f);
 }
 
 bool UKzDialogueFunctionLibrary::LineHasTag(const FKzDialogueLine& Line, FGameplayTag Tag, bool bExact)

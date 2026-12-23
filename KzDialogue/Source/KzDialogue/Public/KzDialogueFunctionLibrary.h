@@ -118,6 +118,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Line")
 	static FGameplayTagContainer GetLineTags(const FKzDialogueLine& Line);
 
+	/** The asset the line comes from, for a view that needs the lines around it, such as one that shows a whole text at once. None for a line built by hand. */
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Line")
+	static const UKzDialogueAsset* GetLineAsset(const FKzDialogueLine& Line);
+
+	/** Seconds the line takes at the player's reading speed, its silences and the gap before it included, for a view that needs to know ahead how long a whole text lasts. Loads its audio. */
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Line")
+	static float GetLineDuration(const FKzDialogueLine& Line);
+
 	/** True if the line has Tag. bExact uses HasTagExact (no parent matching). */
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Line")
 	static bool LineHasTag(const FKzDialogueLine& Line, FGameplayTag Tag, bool bExact = false);
