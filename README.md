@@ -110,6 +110,7 @@ Inside the core plugin:
 - **Commands**: `Pause`, `Resume`, `Next`, `Stop` (graceful, with exit animations), `Interrupt` (at once, short audio fade) and `Abort` (at once, no fades). On the subsystem, `StopChannel`, `InterruptChannel` and `EndChannel` do it to every channel under a tag and drop what waits for them; `EndChannel` takes a *Max Priority*, so it only ends what plays at that priority or lower.
 - **Events**: `OnDialogueStarted`, `OnDialogueFinished` (with the finish reason), `OnLineStarted`, `OnLineFinished`, `OnPaused` and `OnResumed`, plus `BindOnSpecificLineStarted` / `BindOnSpecificLineFinished` for one line or alias.
 - **Blueprint**: *Play Dialogue Asset*, *Play Dialogue Line* (a line picked on the node), *Play Dialogue Line Ref*, *Play Dialogue Line List* and *Play Dialogue Line Refs*, with async versions that fire *Finished* or *Cancelled*.
+- **Dialogue content** (`FKzDialogueContent`): a line, an asset, a graph or a sequence, picked in one property. *Play Dialogue Content* (`UKzAsyncPlayDialogueContent`) plays any of them and fires *Ended* once: completed, cut or rejected, with the Exit a graph left through.
 
 ### Speakers & Named Tokens
 
@@ -348,6 +349,7 @@ KzDialogue/                              # Repo root
 │       │   │   ├── KzDialoguePlayer.h           # Playback state machine
 │       │   │   ├── KzDialogueAssetSession.h / KzDialogueProvider.h
 │       │   │   ├── KzDialogueFunctionLibrary.h / KzDialogueAsyncActions.h
+│       │   │   ├── KzDialogueContent.h / KzAsyncPlayDialogueContent.h
 │       │   │   ├── KzSpeakerAsset.h / KzWordAsset.h / KzNamedAsset.h / KzTokenText.h
 │       │   │   ├── KzNamedTokenSubsystem.h      # Token overrides and text argument resolvers
 │       │   │   ├── KzDialogueMemorySubsystem.h  # Seen lines, alias picks, graph visits
