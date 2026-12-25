@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Graph/KzDialogueGraphConditions.h"
+#include "KzCinematicTransition.h"
 #include "KzDialogueTypes.h"
 #include "KzGraphNode.h"
 #include "KzDialogueGraphNodes.generated.h"
@@ -388,20 +389,38 @@ struct KZDIALOGUE_API FKzDialogueGraphNode_Sequence : public FKzDialogueGraphSte
 	UPROPERTY(EditAnywhere, Category = "Sequence")
 	FString EndMarker;
 
-	/** Seconds the picture takes to come in from black when the sequence starts. Zero cuts in, unless the picture is black from a fade out: then it comes back over that fade's time. */
-	UPROPERTY(EditAnywhere, Category = "Sequence|Fade", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "!bOverShown", EditConditionHides))
-	float FadeIn = 0.0f;
+	/** How it comes in, from gameplay or from the sequence it replaces. */
+	UPROPERTY(EditAnywhere, Category = "Sequence", meta = (EditCondition = "!bOverShown", EditConditionHides))
+	FKzCinematicTransition Enter = FKzCinematicTransition(EKzCinematicTransitionType::Cut, 1.0f);
 
-	/** Seconds the picture takes to go to black at the end of the sequence, or before the play replaces or stops it. Zero cuts out. */
-	UPROPERTY(EditAnywhere, Category = "Sequence|Fade", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "!bOverShown", EditConditionHides))
-	float FadeOut = 0.0f;
+	/** How it goes back to gameplay when the play ends or a Skip stops it. A Fade is black by its last frame, and also comes before the sequence that replaces it. */
+	UPROPERTY(EditAnywhere, Category = "Sequence", meta = (EditCondition = "!bOverShown", EditConditionHides))
+	FKzCinematicTransition Exit = FKzCinematicTransition(EKzCinematicTransitionType::Cut, 1.0f);
+
+#if WITH_EDITORONLY_DATA
+	UPROPERTY()
+	float FadeIn_DEPRECATED = 0.0f;
+
+	UPROPERTY()
+	float FadeOut_DEPRECATED = 0.0f;
+#endif
+
+	void PostSerialize(const FArchive& Ar);
 
 #if WITH_EDITOR
+	/** New ones blend both ways; the ones saved before transitions existed cut. */
+	virtual void OnCreated() override;
 	virtual FText GetSubtitle() const override;
 	virtual FLinearColor GetColor() const override;
 	virtual FSlateIcon GetIcon() const override;
 	virtual void Validate(TArray<FKzValidationIssue>& OutIssues) const override;
 #endif
+};
+
+template<>
+struct TStructOpsTypeTraits<FKzDialogueGraphNode_Sequence> : public TStructOpsTypeTraitsBase2<FKzDialogueGraphNode_Sequence>
+{
+	enum { WithPostSerialize = true };
 };
 
 /** Plays another dialogue graph from one of its entries, then goes on through the output named after the Exit it ended by, or Out. */

@@ -12,6 +12,25 @@ const FName FKzDialogueGraphNode_Entry::DefaultName(TEXT("Start"));
 const FName FKzDialogueGraphNode_Choice::TimeoutOutput(TEXT("Timeout"));
 const FName FKzDialogueGraphNode_Branch::ElseOutput(TEXT("Else"));
 
+void FKzDialogueGraphNode_Sequence::PostSerialize(const FArchive& Ar)
+{
+#if WITH_EDITORONLY_DATA
+	auto TakeOldFade = [](float& OldSeconds, FKzCinematicTransition& Transition)
+	{
+		if (OldSeconds > 0.0f)
+		{
+			Transition = FKzCinematicTransition(EKzCinematicTransitionType::Fade, OldSeconds);
+			OldSeconds = 0.0f;
+		}
+	};
+	if (Ar.IsLoading())
+	{
+		TakeOldFade(FadeIn_DEPRECATED, Enter);
+		TakeOldFade(FadeOut_DEPRECATED, Exit);
+	}
+#endif
+}
+
 #if WITH_EDITOR
 namespace
 {
@@ -326,6 +345,12 @@ FLinearColor FKzDialogueGraphNode_Wait::GetColor() const
 FSlateIcon FKzDialogueGraphNode_Wait::GetIcon() const
 {
 	return NodeIcon(TEXT("Wait"));
+}
+
+void FKzDialogueGraphNode_Sequence::OnCreated()
+{
+	Enter.Type = EKzCinematicTransitionType::Blend;
+	Exit.Type = EKzCinematicTransitionType::Blend;
 }
 
 FText FKzDialogueGraphNode_Sequence::GetSubtitle() const

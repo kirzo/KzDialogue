@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Engine/TimerHandle.h"
 #include "GameplayTagContainer.h"
+#include "KzCinematicTransition.h"
 #include "KzDialogueProvider.h"
 #include "KzDialogueTypes.h"
 #include "Misc/FrameTime.h"
@@ -382,7 +383,7 @@ private:
 	/** At a Dialogue Asset node, readies the next of its lines; false when none is left. A Skip lets them go by, counted as seen. */
 	bool NextAssetLine();
 
-	/** Plays the Sequence node at Node once the sequence playing fades out; true when the walk waits, for that fade or for the new sequence to end. */
+	/** Plays the Sequence node at Node, once the picture is black if a fade asks for it; true when the walk waits, for that fade or for the new sequence to end. */
 	bool EnterSequence(const FKzDialogueGraphNode_Sequence& Sequence);
 
 	void PlaySequence(const FKzDialogueGraphNode_Sequence& Sequence);
@@ -401,11 +402,19 @@ private:
 	/** Stops a player, keeping where it was for a Resume, and destroys its actor. */
 	void StopSequencePlayer(TObjectPtr<ULevelSequencePlayer>& InPlayer, TObjectPtr<ALevelSequenceActor>& InActor);
 
-	/** Starts the Fade Out of the sequence playing, before the walk replaces or stops it; false when it has none to wait for. */
-	bool FadeOutSequence();
+	/** Stops the sequence playing to go back to gameplay, the camera travelling there if its Exit blends and the picture isn't black. */
+	void LeaveSequence();
 
-	/** The sequence playing is black: the walk plays the Sequence node at Node, or ends. */
-	void HandleSequenceFadedOut();
+	/** The walk waits while the picture goes to black; false when there is nothing to wait for. */
+	bool WaitForBlack(float Seconds);
+
+	/** The walk waits while the camera travels from the sequence playing, which stops, to gameplay; false when its Exit doesn't blend. */
+	bool WaitForBlendOut();
+
+	void WaitForTransition(float Seconds);
+
+	/** The picture is black, or the camera is back at gameplay: the walk plays the Sequence node at Node, or ends. */
+	void HandleTransitionOver();
 
 	/** The sequence playing ended: the walk goes on if it waited for it. */
 	UFUNCTION()
@@ -415,8 +424,8 @@ private:
 	UFUNCTION()
 	void HandleOverSequenceFinished();
 
-	/** Fades the picture to black (To 1) or back (To 0), from where it is or from black. */
-	void FadeScreen(float To, float Seconds, bool bFromBlack = false);
+	/** Fades the picture to black (To 1) or back (To 0), from where it is. */
+	void FadeScreen(float To, float Seconds);
 
 	/** Brings the picture back from a fade out nothing else is bringing it back from. */
 	void RestoreScreen();
@@ -515,18 +524,18 @@ private:
 	UPROPERTY()
 	TObjectPtr<ALevelSequenceActor> OverActor;
 
-	/** The Fade Out of the sequence playing. */
-	float SequenceFadeOut = 0.0f;
+	/** How the sequence playing goes out. */
+	FKzCinematicTransition SequenceExit;
 
-	/** Its Fade Out before its end, then the fade the walk waits for. */
+	/** Its fade before its end, then the transition the walk waits for. */
 	FTimerHandle SequenceTimer;
 
 	/** The walk waits for the sequence playing to end: the one over the shown one when there is one. */
 	bool bWaitingForSequence = false;
 
-	/** The walk waits for the sequence playing to fade out, to play the Sequence node at Node, or to end when bEndAfterFade. */
-	bool bFadingOutSequence = false;
-	bool bEndAfterFade = false;
+	/** The walk waits for a transition, to play the Sequence node at Node, or to end when bEndAfterTransition. */
+	bool bInTransition = false;
+	bool bEndAfterTransition = false;
 
 	/** Where this play left each sequence, for a Resume. */
 	TMap<FObjectKey, FFrameTime> SequenceTimes;

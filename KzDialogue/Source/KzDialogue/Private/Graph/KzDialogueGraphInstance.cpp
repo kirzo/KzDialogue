@@ -3,6 +3,8 @@
 #include "Graph/KzDialogueGraphInstance.h"
 #include "Graph/KzDialogueGraph.h"
 #include "Graph/KzDialogueGraphNodes.h"
+#include "KzActingSubsystem.h"
+#include "KzCinematicView.h"
 #include "KzDialogue.h"
 #include "KzDialogueAsset.h"
 #include "KzDialogueMemorySubsystem.h"
@@ -359,10 +361,10 @@ void UKzDialogueGraphInstance::PerformSkip()
 		return;
 	}
 
-	if (bFadingOutSequence)
+	if (bInTransition)
 	{
-		// The sequence the walk waited to play starts now.
-		HandleSequenceFadedOut();
+		// The sequence the walk waited to play starts now, or the play ends.
+		HandleTransitionOver();
 	}
 	else
 	{
@@ -375,7 +377,7 @@ void UKzDialogueGraphInstance::PerformSkip()
 		}
 		else
 		{
-			StopSequence();
+			LeaveSequence();
 		}
 
 		if (Step == EStep::Waiting && bWasWaitingForSequence)
@@ -916,10 +918,10 @@ void UKzDialogueGraphInstance::EndWalk(FName Exit)
 	bSkipping = false;
 	WithdrawOptions();
 	StopOverSequence();
-	// The sequence playing fades out before the dialogue closes.
-	if (FadeOutSequence())
+	// The sequence playing goes out before the dialogue closes.
+	if (SequencePlayer && (WaitForBlack(SequenceExit.GetFadeTime()) || WaitForBlendOut()))
 	{
-		bEndAfterFade = true;
+		bEndAfterTransition = true;
 		return;
 	}
 	StopSequence();
@@ -1044,11 +1046,11 @@ void UKzDialogueGraphInstance::Finish(bool bInterrupted)
 		GetWorld()->GetTimerManager().ClearTimer(SkipTimer);
 	}
 	bSkipFading = false;
-	bFadingOutSequence = false;
-	bEndAfterFade = false;
+	bInTransition = false;
+	bEndAfterTransition = false;
 	bWaitingForSequence = false;
 	StopOverSequence();
-	StopSequence();
+	LeaveSequence();
 	RestoreScreen();
 
 	if (Player)
@@ -1093,7 +1095,8 @@ bool UKzDialogueGraphInstance::EnterSequence(const FKzDialogueGraphNode_Sequence
 		const bool bGoesOn = Sequence.Start == EKzDialogueSequenceStart::Resume && SequencePlayer && SequencePlayer->IsPlaying() && SequencePlayer->GetSequence() == Sequence.Sequence.Get();
 		if (!bGoesOn)
 		{
-			if (FadeOutSequence())
+			const float FadeOut = SequencePlayer ? SequenceExit.GetFadeTime() : 0.0f;
+			if (WaitForBlack(FadeOut > 0.0f ? FadeOut : Sequence.Enter.GetFadeTime()))
 			{
 				return true;
 			}
@@ -1159,20 +1162,19 @@ void UKzDialogueGraphInstance::PlaySequence(const FKzDialogueGraphNode_Sequence&
 		return;
 	}
 
+	KzCinematicView::BlendFromHere(World, bScreenBlack ? 0.0f : Sequence.Enter.GetBlendTime());
 	SequencePlayer->OnFinished.AddDynamic(this, &UKzDialogueGraphInstance::HandleSequenceFinished);
 	SequencePlayer->Play();
-	SequenceFadeOut = Sequence.FadeOut;
+	SequenceExit = Sequence.Exit;
 
-	if (Sequence.FadeIn > 0.0f)
+	if (Sequence.Enter.GetFadeTime() > 0.0f)
 	{
-		FadeScreen(0.0f, Sequence.FadeIn, true);
+		FadeBackTime = Sequence.Enter.GetFadeTime();
 	}
-	else
-	{
-		RestoreScreen();
-	}
+	RestoreScreen();
 
-	if (!bLoop && Sequence.FadeOut > 0.0f)
+	const float FadeOut = Sequence.Exit.GetFadeTime();
+	if (!bLoop && FadeOut > 0.0f)
 	{
 		// Black by the time it ends.
 		const double Remaining = (SequencePlayer->GetEndTime().AsSeconds() - SequencePlayer->GetCurrentTime().AsSeconds()) / FMath::Max(SequencePlayer->GetPlayRate(), UE_KINDA_SMALL_NUMBER);
@@ -1180,9 +1182,9 @@ void UKzDialogueGraphInstance::PlaySequence(const FKzDialogueGraphNode_Sequence&
 		{
 			if (!bScreenBlack)
 			{
-				FadeScreen(1.0f, SequenceFadeOut);
+				FadeScreen(1.0f, SequenceExit.GetFadeTime());
 			}
-		}), FMath::Max(static_cast<float>(Remaining) - Sequence.FadeOut, 0.01f), false);
+		}), FMath::Max(static_cast<float>(Remaining) - FadeOut, 0.01f), false);
 	}
 }
 
@@ -1206,7 +1208,15 @@ void UKzDialogueGraphInstance::StopSequence()
 		GetWorld()->GetTimerManager().ClearTimer(SequenceTimer);
 	}
 	StopSequencePlayer(SequencePlayer, SequenceActor);
-	SequenceFadeOut = 0.0f;
+}
+
+void UKzDialogueGraphInstance::LeaveSequence()
+{
+	if (SequencePlayer)
+	{
+		KzCinematicView::BlendFromHere(GetWorld(), bScreenBlack ? 0.0f : SequenceExit.GetBlendTime());
+	}
+	StopSequence();
 }
 
 void UKzDialogueGraphInstance::StopOverSequence()
@@ -1234,32 +1244,49 @@ void UKzDialogueGraphInstance::StopSequencePlayer(TObjectPtr<ULevelSequencePlaye
 	InActor = nullptr;
 }
 
-bool UKzDialogueGraphInstance::FadeOutSequence()
+bool UKzDialogueGraphInstance::WaitForBlack(float Seconds)
 {
-	UWorld* World = GetWorld();
-	if (!SequencePlayer || SequenceFadeOut <= 0.0f || bScreenBlack || !World || !GetCameraManager())
+	if (Seconds <= 0.0f || bScreenBlack || !GetCameraManager())
 	{
 		return false;
 	}
-	FadeScreen(1.0f, SequenceFadeOut);
-	bFadingOutSequence = true;
-	Step = EStep::Waiting;
-	World->GetTimerManager().SetTimer(SequenceTimer, FTimerDelegate::CreateUObject(this, &UKzDialogueGraphInstance::HandleSequenceFadedOut), SequenceFadeOut, false);
+	FadeScreen(1.0f, Seconds);
+	WaitForTransition(Seconds);
 	return true;
 }
 
-void UKzDialogueGraphInstance::HandleSequenceFadedOut()
+bool UKzDialogueGraphInstance::WaitForBlendOut()
 {
-	if (!bFadingOutSequence)
+	const float Seconds = SequenceExit.GetBlendTime();
+	if (Seconds <= 0.0f || bScreenBlack || !GetCameraManager())
+	{
+		return false;
+	}
+	UKzActingSubsystem::KeepActing(SequencePlayer, Seconds);
+	LeaveSequence();
+	WaitForTransition(Seconds);
+	return true;
+}
+
+void UKzDialogueGraphInstance::WaitForTransition(float Seconds)
+{
+	bInTransition = true;
+	Step = EStep::Waiting;
+	GetWorld()->GetTimerManager().SetTimer(SequenceTimer, FTimerDelegate::CreateUObject(this, &UKzDialogueGraphInstance::HandleTransitionOver), Seconds, false);
+}
+
+void UKzDialogueGraphInstance::HandleTransitionOver()
+{
+	if (!bInTransition)
 	{
 		return;
 	}
-	bFadingOutSequence = false;
+	bInTransition = false;
 	StopSequence();
 
-	if (bEndAfterFade)
+	if (bEndAfterTransition)
 	{
-		bEndAfterFade = false;
+		bEndAfterTransition = false;
 		Step = EStep::Ended;
 	}
 	else
@@ -1329,17 +1356,14 @@ void UKzDialogueGraphInstance::HandleOverSequenceFinished()
 	}));
 }
 
-void UKzDialogueGraphInstance::FadeScreen(float To, float Seconds, bool bFromBlack)
+void UKzDialogueGraphInstance::FadeScreen(float To, float Seconds)
 {
-	APlayerCameraManager* Camera = GetCameraManager();
-	if (!Camera)
+	if (!GetCameraManager())
 	{
 		return;
 	}
 
-	// Held at black until a fade back; the audio fades with the picture.
-	const float From = bFromBlack ? 1.0f : (Camera->bEnableFading ? Camera->FadeAmount : 0.0f);
-	Camera->StartCameraFade(From, To, FMath::Max(Seconds, 0.01f), FLinearColor::Black, true, To > 0.0f);
+	KzCinematicView::Fade(GetWorld(), To, Seconds);
 	bScreenBlack = To > 0.0f;
 	if (bScreenBlack)
 	{
@@ -1349,7 +1373,7 @@ void UKzDialogueGraphInstance::FadeScreen(float To, float Seconds, bool bFromBla
 
 void UKzDialogueGraphInstance::RestoreScreen()
 {
-	if (bScreenBlack && !bSkipFading && !bFadingOutSequence)
+	if (bScreenBlack && !bSkipFading && !bInTransition)
 	{
 		FadeScreen(0.0f, FadeBackTime);
 	}

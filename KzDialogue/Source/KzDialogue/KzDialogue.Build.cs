@@ -16,6 +16,7 @@ public class KzDialogue : ModuleRules
 				"NetCore",
 				"KzLib",
 				"KzGraph",
+				"KzCinematics",
 				"UMG",
 				"MovieScene",
 				"MovieSceneTracks",
