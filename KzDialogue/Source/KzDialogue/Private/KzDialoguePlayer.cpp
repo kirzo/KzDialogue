@@ -732,6 +732,11 @@ void UKzDialoguePlayer::FinishWithReason(EKzDialogueFinishReason Reason)
 		return;
 	}
 
+	if (IsValid(Provider))
+	{
+		Provider->HandleFinishing(Reason);
+	}
+
 	ClearTimer(LineTimerHandle);
 	ClearTimer(LineStartDelayTimerHandle);
 	SetState(EKzDialogueState::Idle);

@@ -212,6 +212,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Graph")
 	FKzDialogueGraphState GetState() const;
 
+	/** Where a play that was interrupted was, to resume it later; empty for one that went through or never played. */
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Graph")
+	const FKzDialogueGraphState& GetInterruptedState() const { return InterruptedState; }
+
 	/** Chooses one of the options offered. False when nothing is offered or that option is not available. */
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|Graph")
 	bool SelectOption(int32 Index);
@@ -316,6 +320,7 @@ public:
 	FKzDialogueLine PeekLine() const;
 	bool HoldsLine();
 	bool IsWaiting() const { return Step == EStep::Choosing || Step == EStep::Waiting; }
+	void KeepInterruptedState() { InterruptedState = GetState(); }
 
 private:
 	enum class EStep : uint8
@@ -454,6 +459,10 @@ private:
 	UPROPERTY()
 	TArray<FKzDialogueGraphOption> Options;
 
+	/** Kept as the player lets go of the dialogue: once it reports the end, the line it was on is gone. */
+	UPROPERTY()
+	FKzDialogueGraphState InterruptedState;
+
 	/** What this play went through. */
 	TSet<FGuid> Visited;
 
@@ -553,5 +562,6 @@ public:
 	virtual FKzDialogueLine PeekNext_Implementation() const override;
 	virtual bool HoldsLine_Implementation() override;
 	virtual bool IsWaiting_Implementation() const override;
+	virtual void HandleFinishing(EKzDialogueFinishReason Reason) override;
 	virtual FString GetHistoryLabel() const override;
 };

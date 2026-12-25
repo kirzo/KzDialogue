@@ -44,6 +44,9 @@ public:
 	bool IsWaiting() const;
 	virtual bool IsWaiting_Implementation() const { return false; }
 
+	/** Its dialogue is about to end, with the player still on the line it leaves. */
+	virtual void HandleFinishing(EKzDialogueFinishReason Reason) {}
+
 	/** What the dialogue history calls this provider's dialogue. */
 	virtual FString GetHistoryLabel() const { return GetClass()->GetName(); }
 };

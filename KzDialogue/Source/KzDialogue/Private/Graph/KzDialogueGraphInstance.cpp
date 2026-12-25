@@ -1483,6 +1483,15 @@ bool UKzDialogueGraphProvider::IsWaiting_Implementation() const
 	return Owner && Owner->IsWaiting();
 }
 
+void UKzDialogueGraphProvider::HandleFinishing(EKzDialogueFinishReason Reason)
+{
+	UKzDialogueGraphInstance* Owner = Instance.Get();
+	if (Owner && Reason != EKzDialogueFinishReason::Completed)
+	{
+		Owner->KeepInterruptedState();
+	}
+}
+
 FString UKzDialogueGraphProvider::GetHistoryLabel() const
 {
 	const UKzDialogueGraphInstance* Owner = Instance.Get();
