@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "KzCinematicTransition.h"
 #include "KzDialogueTypes.h"
 #include "KzDialogueContent.generated.h"
 
@@ -50,6 +51,14 @@ struct KZDIALOGUE_API FKzDialogueContent
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue", meta = (EditCondition = "Type == EKzDialogueContentType::Sequence", EditConditionHides))
 	TObjectPtr<ULevelSequence> Sequence;
+
+	/** How it goes from gameplay to the sequence. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue", meta = (EditCondition = "Type == EKzDialogueContentType::Sequence", EditConditionHides))
+	FKzCinematicTransition Enter;
+
+	/** How it goes back to gameplay. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue", meta = (EditCondition = "Type == EKzDialogueContentType::Sequence", EditConditionHides))
+	FKzCinematicTransition Exit;
 
 	/** Whether what its type asks for is set. Never for None. */
 	bool IsSet() const;

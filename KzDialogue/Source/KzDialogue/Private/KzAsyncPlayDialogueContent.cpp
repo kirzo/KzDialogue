@@ -2,14 +2,12 @@
 
 #include "KzAsyncPlayDialogueContent.h"
 #include "Graph/KzDialogueGraph.h"
+#include "KzCinematicPlayer.h"
 #include "KzDialogueAsset.h"
 #include "KzDialogueAsyncActions.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "LevelSequence.h"
-#include "LevelSequenceActor.h"
-#include "LevelSequencePlayer.h"
-#include "TimerManager.h"
 
 UKzAsyncPlayDialogueContent* UKzAsyncPlayDialogueContent::PlayDialogueContent(const UObject* WorldContextObject, const FKzDialogueContent& InContent, FGameplayTag InChannel, int32 InPriority, AActor* InOwner, AActor* InInstigator)
 {
@@ -90,6 +88,11 @@ void UKzAsyncPlayDialogueContent::Stop()
 	{
 		DialogueAction->Stop();
 	}
+	if (Cinematic)
+	{
+		Cinematic->OnEnded.RemoveAll(this);
+		Cinematic->Stop();
+	}
 	Resolve(EKzDialogueContentResult::Cut);
 }
 
@@ -116,34 +119,15 @@ void UKzAsyncPlayDialogueContent::PlayGraph()
 
 void UKzAsyncPlayDialogueContent::PlaySequence()
 {
-	UWorld* World = WorldContext->GetWorld();
-	ALevelSequenceActor* Actor = nullptr;
-	SequencePlayer = World ? ULevelSequencePlayer::CreateLevelSequencePlayer(World, PlayedContent.Sequence, FMovieSceneSequencePlaybackSettings(), Actor) : nullptr;
-	SequenceActor = Actor;
-	if (!SequencePlayer)
+	Cinematic = UKzCinematicPlayer::Create(WorldContext, PlayedContent.Sequence, PlayedContent.Enter, PlayedContent.Exit);
+	if (!Cinematic)
 	{
 		Resolve(EKzDialogueContentResult::Rejected);
 		return;
 	}
 
-	SequencePlayer->OnFinished.AddDynamic(this, &UKzAsyncPlayDialogueContent::HandleSequenceFinished);
-	SequencePlayer->Play();
-}
-
-void UKzAsyncPlayDialogueContent::StopSequence()
-{
-	if (SequencePlayer)
-	{
-		SequencePlayer->OnFinished.RemoveAll(this);
-		SequencePlayer->Stop();
-	}
-	if (SequenceActor)
-	{
-		// Stop waits out an update in progress, Destroy would tear the sequence down inside it: the actor goes next tick.
-		SequenceActor->GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(SequenceActor.Get(), [Actor = SequenceActor.Get()]() { Actor->Destroy(); }));
-	}
-	SequencePlayer = nullptr;
-	SequenceActor = nullptr;
+	Cinematic->OnEnded.AddUObject(this, &UKzAsyncPlayDialogueContent::HandleCinematicEnded);
+	Cinematic->Play();
 }
 
 void UKzAsyncPlayDialogueContent::Resolve(EKzDialogueContentResult Result, FName Exit)
@@ -154,7 +138,6 @@ void UKzAsyncPlayDialogueContent::Resolve(EKzDialogueContentResult Result, FName
 	}
 	bResolved = true;
 
-	StopSequence();
 	Ended.Broadcast(Result, Exit);
 	SetReadyToDestroy();
 }
@@ -185,7 +168,7 @@ void UKzAsyncPlayDialogueContent::HandleGraphEnded(UKzDialogueGraphInstance* Ins
 	Resolve(bAccepted ? EKzDialogueContentResult::Cut : EKzDialogueContentResult::Rejected);
 }
 
-void UKzAsyncPlayDialogueContent::HandleSequenceFinished()
+void UKzAsyncPlayDialogueContent::HandleCinematicEnded(UKzCinematicPlayer* InCinematic, bool bCompleted)
 {
-	Resolve(EKzDialogueContentResult::Completed);
+	Resolve(bCompleted ? EKzDialogueContentResult::Completed : EKzDialogueContentResult::Cut);
 }

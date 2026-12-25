@@ -9,9 +9,8 @@
 #include "Kismet/BlueprintAsyncActionBase.h"
 #include "KzAsyncPlayDialogueContent.generated.h"
 
-class ALevelSequenceActor;
-class ULevelSequencePlayer;
 class UKzAsyncDialogueAction;
+class UKzCinematicPlayer;
 class UKzDialoguePlayer;
 
 /** How a dialogue content ended. */
@@ -63,7 +62,7 @@ public:
 private:
 	void PlayGraph();
 	void PlaySequence();
-	void StopSequence();
+
 	void Resolve(EKzDialogueContentResult Result, FName Exit = NAME_None);
 
 	UFUNCTION()
@@ -78,8 +77,7 @@ private:
 	UFUNCTION()
 	void HandleGraphEnded(UKzDialogueGraphInstance* Instance, FName Exit, bool bInterrupted);
 
-	UFUNCTION()
-	void HandleSequenceFinished();
+	void HandleCinematicEnded(UKzCinematicPlayer* InCinematic, bool bCompleted);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UObject> WorldContext;
@@ -94,11 +92,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UKzDialogueGraphInstance> GraphInstance;
 
+	/** Plays a sequence. */
 	UPROPERTY(Transient)
-	TObjectPtr<ULevelSequencePlayer> SequencePlayer;
-
-	UPROPERTY(Transient)
-	TObjectPtr<ALevelSequenceActor> SequenceActor;
+	TObjectPtr<UKzCinematicPlayer> Cinematic;
 
 	UPROPERTY(Transient)
 	FKzDialogueGraphState ResumeState;
