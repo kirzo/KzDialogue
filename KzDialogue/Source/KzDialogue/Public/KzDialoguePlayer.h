@@ -284,6 +284,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Player")
 	bool IsPlaying() const { return State != EKzDialogueState::Idle; }
 
+	/** Stop was called: what is left are the exit animations, and no line given to it would play. */
+	bool IsStopping() const { return bStopRequested; }
+
 	/** The line shown stays on screen because its provider holds it, such as during a choice. */
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Player")
 	bool IsHoldingLine() const { return bHoldingLine; }

@@ -678,7 +678,7 @@ EKzDialoguePlayResult UKzDialogueSubsystem::Admit(UKzDialoguePlayer& Player, int
 		// An idle copy lends its player to this machine until the server plays on it again.
 		Result = EKzDialoguePlayResult::RejectedServerChannel;
 	}
-	else if ((!Player.IsPlaying() && !IsValid(Player.GetProvider())) || Player.GetState() == EKzDialogueState::Exiting)
+	else if ((!Player.IsPlaying() && !IsValid(Player.GetProvider())) || Player.GetState() == EKzDialogueState::Exiting || Player.IsStopping())
 	{
 		// Free, or only its exit animations are left; requests already waiting still go first, and other owners may fill the channel.
 		if (bOthersWaiting) { Result = EKzDialoguePlayResult::Queued; }
@@ -1080,10 +1080,10 @@ void UKzDialogueSubsystem::ReleaseAssetSession(UKzDialogueAssetSession* Session)
 	}
 }
 
-// Anti-spam: the same line is already showing through a manual provider.
+// Anti-spam: the same line is already showing through a manual provider. One being stopped plays again instead.
 static bool IsPlayingManualLine(const UKzDialoguePlayer& Player, const FGuid& LineId)
 {
-	const UKzManualDialogueProvider* ManualProv = Player.IsPlaying() ? Cast<UKzManualDialogueProvider>(Player.GetProvider()) : nullptr;
+	const UKzManualDialogueProvider* ManualProv = Player.IsPlaying() && !Player.IsStopping() ? Cast<UKzManualDialogueProvider>(Player.GetProvider()) : nullptr;
 	if (!ManualProv || ManualProv->Line.LineId != LineId) { return false; }
 
 	UE_LOG(LogKzDialogue, Verbose, TEXT("Channel '%s': line %s is already showing; the request joins it."), *Player.Channel.ToString(), *LineId.ToString());
@@ -1131,7 +1131,7 @@ UKzDialoguePlayer* UKzDialogueSubsystem::CommitLine(UKzDialoguePlayer& Player, c
 	// Hot-swap inside the manual provider: a line fade instead of a full exit and enter (Sequencer lines back to back).
 	// A line that stays on this machine never swaps into one the clients follow, nor the other way round.
 	UKzManualDialogueProvider* ManualProv = Player.IsPlaying() ? Cast<UKzManualDialogueProvider>(Player.GetProvider()) : nullptr;
-	if (ManualProv && Player.GetState() != EKzDialogueState::Exiting && Player.bLocalOnly == bLocalRequests)
+	if (ManualProv && Player.GetState() != EKzDialogueState::Exiting && !Player.IsStopping() && Player.bLocalOnly == bLocalRequests)
 	{
 		if (const FString* Playing = PlayingRequests.Find(&Player))
 		{
