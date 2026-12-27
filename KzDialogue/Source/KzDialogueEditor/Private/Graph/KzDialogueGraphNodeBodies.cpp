@@ -38,7 +38,7 @@
 
 namespace
 {
-	constexpr float BodyWidth = 260.0f;
+	constexpr float BodyWidth = KzGraphEditor::VerticalNodeWidth;
 	const FLinearColor SpeakerColor(0.75f, 0.75f, 0.75f);
 	const FLinearColor MissingColor(0.95f, 0.45f, 0.2f);
 	const FLinearColor HeaderColor(FColor(0x9A, 0xA1, 0xA9));
